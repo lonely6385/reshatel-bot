@@ -30,6 +30,8 @@ async def get_grade(user_id: int) -> int:
             return row[0] if row else 8
 
 async def set_grade(user_id: int, grade: int):
+    if grade not in (7, 8, 9):
+        raise ValueError("Класс должен быть 7, 8 или 9")
     async with aiosqlite.connect(DB_PATH) as db:
         await db.execute("""
             INSERT INTO users (user_id, grade) VALUES (?, ?)
@@ -47,6 +49,7 @@ async def save_history(user_id: int, task: str, answer: str, method: str):
         await db.commit()
 
 async def get_history(user_id: int, limit: int = 10):
+    limit = max(1, min(int(limit), 50))
     async with aiosqlite.connect(DB_PATH) as db:
         # Тут мы забираем created_at (дату)
         async with db.execute(
