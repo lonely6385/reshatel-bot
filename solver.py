@@ -1,4 +1,4 @@
-from sympy import symbols, solve, Eq, sqrt, Rational
+from sympy import symbols, solve, Eq, sqrt, Rational, denom, together
 from sympy.parsing.sympy_parser import (
     parse_expr, standard_transformations,
     implicit_multiplication_application,
@@ -8,10 +8,24 @@ import re
 x, y = symbols("x y")
 TRANSFORMS = standard_transformations + (implicit_multiplication_application,)
 
+# --- ФУНКЦИЯ ДЛЯ КРАСИВЫХ ДРОБЕЙ ---
+def format_sympy(val):
+    s = str(val)
+    replacements = {
+        "1/2": "½", "-1/2": "-½",
+        "1/3": "⅓", "-1/3": "-⅓",
+        "2/3": "⅔", "-2/3": "-⅔",
+        "1/4": "¼", "-1/4": "-¼",
+        "3/4": "¾", "-3/4": "-¾",
+        "1/5": "⅕", "2/5": "⅖", "3/5": "⅗", "4/5": "⅘",
+        "1/8": "⅛", "3/8": "⅜", "5/8": "⅝", "7/8": "⅞",
+    }
+    if s in replacements:
+        return replacements[s]
+    return s
+
 def parse_equation(text: str):
-    # Заменяем ^ на ** для правильного понимания SymPy
     text = text.replace("^", "**").replace(" ", "")
-    
     if "=" in text:
         left, right = text.split("=", 1)
     else:
@@ -50,7 +64,6 @@ def is_fraction(eq) -> bool:
     if eq is None:
         return False
     try:
-        from sympy import denom, together
         expr = together(eq.lhs - eq.rhs)
         return x in denom(expr).free_symbols
     except Exception:
@@ -77,10 +90,8 @@ def solve_quadratic_discriminant(eq):
     ]
     if D > 0:
         sq = sqrt(D)
-        # Здесь r1 - это корень с МИНУСОМ, а r2 - с ПЛЮСОМ (как ты просил)
-        r1 = (-b - sq) / (2 * a)
-        r2 = (-b + sq) / (2 * a)
-        
+        r1 = format_sympy((-b - sq) / (2 * a))
+        r2 = format_sympy((-b + sq) / (2 * a))
         steps.append(("ШАГ 3 · Формула корней",
                       "D > 0 → два корня\nx₁,₂ = (−b ± √D) / 2a"))
         steps.append(("ШАГ 4 · Подстановка",
@@ -88,7 +99,7 @@ def solve_quadratic_discriminant(eq):
                       f"x₂ = ({-b} + √{D}) / {2*a} = {r2}"))
         answer = f"x₁ = {r1},  x₂ = {r2}"
     elif D == 0:
-        r = Rational(-b, 2 * a)
+        r = format_sympy(Rational(-b, 2 * a))
         steps.append(("ШАГ 3 · Один корень",
                       f"D = 0 → один корень\nx = −b / 2a = {r}"))
         answer = f"x = {r}"
@@ -117,9 +128,9 @@ def solve_quadratic_vieta(eq):
                   f"• произведение = {c}\n\n"
                   f"Это {roots[0]} и {roots[1] if len(roots) > 1 else roots[0]}"))
     if len(roots) >= 2:
-        answer = f"x₁ = {roots[0]},  x₂ = {roots[1]}"
+        answer = f"x₁ = {format_sympy(roots[0])},  x₂ = {format_sympy(roots[1])}"
     else:
-        answer = f"x = {roots[0]}"
+        answer = f"x = {format_sympy(roots[0])}"
     return steps, answer
 
 def solve_quadratic_factor(eq):
@@ -136,7 +147,7 @@ def solve_quadratic_factor(eq):
          "Произведение = 0, когда хотя бы один множитель = 0"),
     ]
     roots = solve(eq, x)
-    answer = ",  ".join(f"x = {r}" for r in roots) or "корней нет"
+    answer = ",  ".join(f"x = {format_sympy(r)}" for r in roots) or "корней нет"
     return steps, answer
 
 def solve_quadratic_square(eq):
@@ -151,7 +162,7 @@ def solve_quadratic_square(eq):
          f"(x + {b//2})² = {(b//2)**2 - c}"),
     ]
     roots = solve(eq, x)
-    answer = ",  ".join(f"x = {r}" for r in roots) or "корней нет"
+    answer = ",  ".join(f"x = {format_sympy(r)}" for r in roots) or "корней нет"
     return steps, answer
 
 def solve_linear(eq):
@@ -160,12 +171,11 @@ def solve_linear(eq):
         ("ШАГ 2 · Переносим всё с x влево", ""),
     ]
     sol = solve(eq, x)
-    answer = f"x = {sol[0]}" if sol else "Решений нет"
+    answer = f"x = {format_sympy(sol[0])}" if sol else "Решений нет"
     steps.append(("ШАГ 3 · Ответ", answer))
     return steps, answer
 
 def solve_fraction(eq):
-    from sympy import together, denom
     steps = []
     expr = together(eq.lhs - eq.rhs)
     d = denom(expr)
@@ -183,8 +193,8 @@ def solve_fraction(eq):
             pass
     steps.append(("ШАГ 3 · Проверка ОДЗ",
                   "Подставляем корни в знаменатель:\n"
-                  + "\n".join(f"x = {r} → ✓" for r in valid)))
-    answer = ",  ".join(f"x = {r}" for r in valid) or "корней нет (ОДЗ)"
+                  + "\n".join(f"x = {format_sympy(r)} → ✓" for r in valid)))
+    answer = ",  ".join(f"x = {format_sympy(r)}" for r in valid) or "корней нет (ОДЗ)"
     return steps, answer
 
 def solve_system_subst(eqs):
@@ -203,7 +213,7 @@ def solve_system_subst(eqs):
          "Подставляем найденное обратно"),
     ]
     if sol:
-        answer = ",  ".join(f"{k} = {v}" for k, v in sol[0].items())
+        answer = ",  ".join(f"{k} = {format_sympy(v)}" for k, v in sol[0].items())
     else:
         answer = "решений нет"
     return steps, answer
@@ -224,7 +234,7 @@ def solve_system_add(eqs):
         ("ШАГ 4 · Возвращаемся ко второй переменной", ""),
     ]
     if sol:
-        answer = ",  ".join(f"{k} = {v}" for k, v in sol[0].items())
+        answer = ",  ".join(f"{k} = {format_sympy(v)}" for k, v in sol[0].items())
     else:
         answer = "решений нет"
     return steps, answer
