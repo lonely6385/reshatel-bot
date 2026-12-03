@@ -12,11 +12,12 @@ from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 
 from config import BOT_TOKEN, METHOD_NAMES, available_methods
-from database import (
-    init_db, get_grade, set_grade, save_history, get_history,
-)
+from database import init_db, get_grade, set_grade, save_history, get_history
 from texts import WELCOME, HELP, TERMS, PRACTICE_TASKS, HISTORY_DATES, HISTORY_KEYWORDS
-from keyboards import class_kb, methods_kb, step_kb, practice_kb
+from keyboards import (
+    class_kb, main_menu_kb, history_menu_kb, formulas_menu_kb, 
+    methods_kb, step_kb, practice_kb
+)
 from solver import (
     parse_equation, parse_system, detect_type, is_fraction,
     solve_quadratic_discriminant, solve_quadratic_vieta,
@@ -72,9 +73,67 @@ async def history_cmd(msg: Message):
 async def set_user_class(msg: Message, state: FSMContext):
     grade = int(msg.text[0])
     await set_grade(msg.from_user.id, grade)
-    await msg.answer(f"✅ Класс: {msg.text}\n\nПришли задачу или год:", parse_mode="HTML")
+    await msg.answer(
+        f"✅ Класс: {msg.text}. Теперь выбери действие на панели ниже 👇", 
+        parse_mode="HTML", 
+        reply_markup=main_menu_kb()
+    )
     await state.set_state(UserState.waiting_task)
 
+# --- ОБРАБОТКА ГЛАВНОГО МЕНЮ ---
+@dp.message(F.text == "📚 Сборник дат")
+async def show_history_menu(msg: Message):
+    await msg.answer("Выбери раздел истории:", reply_markup=history_menu_kb())
+
+@dp.message(F.text == "📐 Сборник формул")
+async def show_formulas_menu(msg: Message):
+    await msg.answer("Выбери раздел математики:", reply_markup=formulas_menu_kb())
+
+@dp.message(F.text == "📝 Режим Практики")
+async def start_practice(msg: Message, state: FSMContext):
+    await practice_start(msg, state)
+
+@dp.message(F.text == "🔄 Сменить класс")
+async def change_class_btn(msg: Message, state: FSMContext):
+    await msg.answer("Выбери класс:", reply_markup=class_kb())
+    await state.set_state(UserState.waiting_task)
+
+# --- ОБРАБОТКА КНОПОК СБОРНИКА ---
+@dp.callback_query(F.data.startswith("hist_cat:"))
+async def show_history_category(cb: CallbackQuery):
+    category = cb.data.split(":")[1]
+    text = ""
+    if category == "ancient":
+        text = "🏺 <b>Древний мир:</b>\n"
+        years = ["3000", "776", "753", "490", "334", "44", "476"]
+    elif category == "middle":
+        text = "🏰 <b>Средние века:</b>\n"
+        years = ["1066", "1099", "1215", "1240", "1242", "1380", "1453", "1492"]
+    else:
+        text = "👑 <b>Россия и Мир (7-8 класс):</b>\n"
+        years = ["1547", "1552", "1613", "1649", "1700", "1709", "1721", "1762", "1789"]
+    
+    for y in years:
+        if y in HISTORY_DATES:
+            text += f"📅 <b>{y}</b> — {HISTORY_DATES[y]}\n"
+    
+    await cb.message.answer(text, parse_mode="HTML")
+    await cb.answer()
+
+@dp.callback_query(F.data.startswith("form:"))
+async def show_formula(cb: CallbackQuery):
+    topic = cb.data.split(":")[1]
+    if topic == "quad":
+        text = "📐 <b>Квадратные уравнения</b>\n\n<b>1. Дискриминант:</b>\n<code>D = b² - 4ac</code>\nЕсли D > 0, корни: <code>x = (-b ± √D) / 2a</code>\n\n<b>2. Теорема Виета:</b>\n<code>x₁ + x₂ = -b</code>\n<code>x₁ · x₂ = c</code> (если a=1)"
+    elif topic == "short":
+        text = "📐 <b>Формулы сокращенного умножения</b>\n\n<code>(a+b)² = a² + 2ab + b²</code>\n<code>(a-b)² = a² - 2ab + b²</code>\n<code>a² - b² = (a-b)(a+b)</code>"
+    else:
+        text = "📐 <b>Свойства степеней</b>\n\n<code>aᵐ · aⁿ = aᵐ⁺ⁿ</code>\n<code>aᵐ / aⁿ = aᵐ⁻ⁿ</code>\n<code>(aᵐ)ⁿ = aᵐⁿ</code>"
+    
+    await cb.message.answer(text, parse_mode="HTML")
+    await cb.answer()
+
+# --- ОБРАБОТКА ТЕКСТА (МАТЕМАТИКА И ПОИСК ДАТ) ---
 @dp.message(F.text & ~F.text.startswith("/"))
 async def handle_text(msg: Message, state: FSMContext):
     if msg.from_user.id in practice_data:
@@ -229,10 +288,7 @@ async def finish_solution(target, user_id):
     data = user_solutions.get(user_id)
     if not data:
         return
-    await target.answer(
-        f"🎯 <b>Ответ:</b> <code>{data['answer']}</code>",
-        parse_mode="HTML",
-    )
+    await target.answer(f"🎯 <b>Ответ:</b> <code>{data['answer']}</code>", parse_mode="HTML")
     await save_history(user_id, data["task"], data["answer"], data["method"])
     user_solutions.pop(user_id, None)
 
@@ -259,7 +315,7 @@ async def show_term(cb: CallbackQuery):
     await cb.message.answer(f"<b>{term['title']}</b>\n\n{term['body']}", parse_mode="HTML")
     await cb.answer()
 
-@dp.message(Command("practice"))
+# --- ПРАКТИКА ---
 async def practice_start(msg: Message, state: FSMContext):
     await send_practice_task(msg, msg.from_user.id)
     await state.set_state(UserState.practice)
@@ -282,7 +338,7 @@ async def practice_new(cb: CallbackQuery):
 async def practice_stop(cb: CallbackQuery, state: FSMContext):
     practice_data.pop(cb.from_user.id, None)
     await state.set_state(UserState.waiting_task)
-    await cb.message.answer("👌 Ок! Пришли новую задачу.")
+    await cb.message.answer("👌 Ок! Пришли новую задачу.", reply_markup=main_menu_kb())
     await cb.answer()
 
 async def check_practice(msg: Message):
