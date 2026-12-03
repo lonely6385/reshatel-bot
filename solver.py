@@ -1,243 +1,254 @@
-from sympy import symbols, solve, Eq, sqrt, Rational, denom, together
-from sympy.parsing.sympy_parser import (
-    parse_expr, standard_transformations,
-    implicit_multiplication_application,
-)
+"""Разбор и решение школьных уравнений с помощью SymPy."""
 import re
+from sympy import (
+    symbols, solve, Eq, sqrt, Rational, denom, together, factor,
+    simplify, sympify, S,
+)
+from sympy.parsing.sympy_parser import (
+    parse_expr, standard_transformations, implicit_multiplication_application, rationalize,
+)
 
 x, y = symbols("x y")
-TRANSFORMS = standard_transformations + (implicit_multiplication_application,)
+TRANSFORMS = standard_transformations + (implicit_multiplication_application, rationalize)
+_ALLOWED_EQUATION = re.compile(r"^[0-9xyXY+\-*/().^=\s]+$")
 
-# --- ФУНКЦИЯ ДЛЯ КРАСИВЫХ ДРОБЕЙ ---
-def format_sympy(val):
-    s = str(val)
+
+def format_sympy(value):
+    """Возвращает понятное текстовое представление результата."""
+    value = simplify(value)
     replacements = {
-        "1/2": "½", "-1/2": "-½",
-        "1/3": "⅓", "-1/3": "-⅓",
-        "2/3": "⅔", "-2/3": "-⅔",
-        "1/4": "¼", "-1/4": "-¼",
-        "3/4": "¾", "-3/4": "-¾",
-        "1/5": "⅕", "2/5": "⅖", "3/5": "⅗", "4/5": "⅘",
-        "1/8": "⅛", "3/8": "⅜", "5/8": "⅝", "7/8": "⅞",
+        "1/2": "½", "-1/2": "-½", "1/3": "⅓", "-1/3": "-⅓",
+        "2/3": "⅔", "-2/3": "-⅔", "1/4": "¼", "-1/4": "-¼",
+        "3/4": "¾", "-3/4": "-¾", "1/5": "⅕", "2/5": "⅖",
+        "3/5": "⅗", "4/5": "⅘", "1/8": "⅛", "3/8": "⅜",
+        "5/8": "⅝", "7/8": "⅞",
     }
-    if s in replacements:
-        return replacements[s]
-    return s
+    return replacements.get(str(value), str(value))
+
+
+def _parse_expression(source):
+    source = source.replace("^", "**").replace(",", ".")
+    if not source or not _ALLOWED_EQUATION.fullmatch(source):
+        raise ValueError("Недопустимые символы")
+    # Ограничиваем имена переменных только x и y.
+    return parse_expr(
+        source,
+        transformations=TRANSFORMS,
+        local_dict={"x": x, "y": y, "X": x, "Y": y},
+        evaluate=True,
+    )
+
 
 def parse_equation(text: str):
-    text = text.replace("^", "**").replace(" ", "")
-    if "=" in text:
-        left, right = text.split("=", 1)
-    else:
-        left, right = text, "0"
+    """Разбирает уравнение; выражение без '=' считается равным нулю."""
+    if not isinstance(text, str):
+        return None
+    text = text.strip()
+    if text.count("=") > 1:
+        return None
     try:
-        lhs = parse_expr(left, transformations=TRANSFORMS)
-        rhs = parse_expr(right, transformations=TRANSFORMS)
-        return Eq(lhs, rhs)
+        if "=" in text:
+            left, right = text.split("=", 1)
+        else:
+            left, right = text, "0"
+        return Eq(_parse_expression(left), _parse_expression(right))
     except Exception:
         return None
 
+
 def parse_system(text: str):
-    parts = [p.strip() for p in text.split(";") if p.strip()]
+    parts = [part.strip() for part in text.split(";") if part.strip()]
     if len(parts) != 2:
         return None
-    eqs = [parse_equation(p) for p in parts]
-    if any(e is None for e in eqs):
-        return None
-    return eqs
+    equations = [parse_equation(part) for part in parts]
+    return None if any(eq is None for eq in equations) else equations
+
 
 def detect_type(eq) -> str:
     if eq is None:
         return "unknown"
     try:
-        poly = eq.lhs - eq.rhs
-        deg = poly.as_poly(x).degree()
-        if deg == 2:
+        poly = (eq.lhs - eq.rhs).as_poly(x)
+        if poly is None:
+            return "other"
+        degree = poly.degree()
+        if degree == 2:
             return "quadratic"
-        if deg == 1:
+        if degree == 1:
             return "linear"
         return "other"
     except Exception:
         return "unknown"
 
+
 def is_fraction(eq) -> bool:
     if eq is None:
         return False
     try:
-        expr = together(eq.lhs - eq.rhs)
-        return x in denom(expr).free_symbols
+        expression = together(eq.lhs - eq.rhs)
+        return denom(expression) != 1 and x in denom(expression).free_symbols
     except Exception:
         return False
 
+
 def get_coeffs(eq):
-    poly = eq.lhs - eq.rhs
-    p = poly.as_poly(x)
-    a = int(p.coeff_monomial(x**2) or 0)
-    b = int(p.coeff_monomial(x) or 0)
-    c = int(p.coeff_monomial(1) or 0)
-    return a, b, c
+    """Коэффициенты квадратного многочлена без потери дробной части."""
+    poly = (eq.lhs - eq.rhs).as_poly(x)
+    if poly is None or poly.degree() != 2:
+        raise ValueError("Ожидалось квадратное уравнение")
+    return tuple(simplify(poly.coeff_monomial(term)) for term in (x**2, x, 1))
+
 
 def solve_quadratic_discriminant(eq):
     a, b, c = get_coeffs(eq)
-    D = b * b - 4 * a * c
+    D = simplify(b**2 - 4*a*c)
     steps = [
         ("ШАГ 1 · Коэффициенты", f"a = {a},  b = {b},  c = {c}"),
-        ("ШАГ 2 · Дискриминант",
-         f"D = b² − 4ac\n"
-         f"D = ({b})² − 4·{a}·{c}\n"
-         f"D = {b*b} − {4*a*c}\n"
-         f"D = {D}"),
+        ("ШАГ 2 · Дискриминант", f"D = b² − 4ac\nD = ({b})² − 4·{a}·{c}\nD = {D}"),
     ]
-    if D > 0:
-        sq = sqrt(D)
-        r1 = format_sympy((-b - sq) / (2 * a))
-        r2 = format_sympy((-b + sq) / (2 * a))
-        steps.append(("ШАГ 3 · Формула корней",
-                      "D > 0 → два корня\nx₁,₂ = (−b ± √D) / 2a"))
-        steps.append(("ШАГ 4 · Подстановка",
-                      f"x₁ = ({-b} − √{D}) / {2*a} = {r1}\n"
-                      f"x₂ = ({-b} + √{D}) / {2*a} = {r2}"))
-        answer = f"x₁ = {r1},  x₂ = {r2}"
-    elif D == 0:
-        r = format_sympy(Rational(-b, 2 * a))
-        steps.append(("ШАГ 3 · Один корень",
-                      f"D = 0 → один корень\nx = −b / 2a = {r}"))
-        answer = f"x = {r}"
+    if D.is_positive:
+        root_d = sqrt(D)
+        r1 = simplify((-b - root_d) / (2*a))
+        r2 = simplify((-b + root_d) / (2*a))
+        steps.extend([
+            ("ШАГ 3 · Формула корней", "D > 0 → два действительных корня\nx₁,₂ = (−b ± √D) / 2a"),
+            ("ШАГ 4 · Подстановка", f"x₁ = {format_sympy(r1)}\nx₂ = {format_sympy(r2)}"),
+        ])
+        answer = f"x₁ = {format_sympy(r1)},  x₂ = {format_sympy(r2)}"
+    elif D.is_zero:
+        root = simplify(-b / (2*a))
+        steps.append(("ШАГ 3 · Один корень", f"D = 0 → x = −b / 2a = {format_sympy(root)}"))
+        answer = f"x = {format_sympy(root)}"
+    elif D.is_negative:
+        steps.append(("ШАГ 3 · Действительных корней нет", "D < 0 → действительных корней нет."))
+        answer = "Действительных корней нет (D < 0)"
     else:
-        steps.append(("ШАГ 3 · Корней нет",
-                      "D < 0 → в 8 классе корней нет"))
-        answer = "Корней нет (D < 0)"
+        return None, None
     return steps, answer
+
 
 def solve_quadratic_vieta(eq):
     a, b, c = get_coeffs(eq)
-    if a != 1:
+    if simplify(a - 1) != 0:
         return None, None
-    steps = [
-        ("ШАГ 1 · Проверка", f"a = {a} = 1 → Виета применима"),
-        ("ШАГ 2 · Сумма и произведение",
-         f"x₁ + x₂ = −b = {-b}\n"
-         f"x₁ · x₂ = c = {c}"),
-    ]
     roots = solve(eq, x)
     if not roots:
         return None, None
-    steps.append(("ШАГ 3 · Подбор корней",
-                  f"Нужны два числа:\n"
-                  f"• сумма = {-b}\n"
-                  f"• произведение = {c}\n\n"
-                  f"Это {roots[0]} и {roots[1] if len(roots) > 1 else roots[0]}"))
-    if len(roots) >= 2:
-        answer = f"x₁ = {format_sympy(roots[0])},  x₂ = {format_sympy(roots[1])}"
-    else:
-        answer = f"x = {format_sympy(roots[0])}"
+    steps = [
+        ("ШАГ 1 · Проверка", "a = 1 → можно применить теорему Виета"),
+        ("ШАГ 2 · Сумма и произведение", f"x₁ + x₂ = {-b}\nx₁ · x₂ = {c}"),
+        ("ШАГ 3 · Подбор корней", "Подбираем два числа с указанной суммой и произведением.\n" + "; ".join(format_sympy(r) for r in roots)),
+    ]
+    answer = ",  ".join(f"x{idx+1} = {format_sympy(root)}" for idx, root in enumerate(roots))
     return steps, answer
 
+
 def solve_quadratic_factor(eq):
-    from sympy import factor
-    a, b, c = get_coeffs(eq)
-    if a != 1:
+    a, _, _ = get_coeffs(eq)
+    if simplify(a - 1) != 0:
         return None, None
-    poly = eq.lhs - eq.rhs
-    factored = factor(poly)
-    steps = [
-        ("ШАГ 1 · Записываем уравнение", f"{poly} = 0"),
-        ("ШАГ 2 · Раскладываем на множители", f"{factored} = 0"),
-        ("ШАГ 3 · Каждый множитель = 0",
-         "Произведение = 0, когда хотя бы один множитель = 0"),
-    ]
+    polynomial = simplify(eq.lhs - eq.rhs)
+    factored = factor(polynomial)
     roots = solve(eq, x)
-    answer = ",  ".join(f"x = {format_sympy(r)}" for r in roots) or "корней нет"
+    steps = [
+        ("ШАГ 1 · Записываем уравнение", f"{polynomial} = 0"),
+        ("ШАГ 2 · Раскладываем на множители", f"{factored} = 0"),
+        ("ШАГ 3 · Приравниваем множители к нулю", "Произведение равно нулю, если хотя бы один множитель равен нулю."),
+    ]
+    answer = ",  ".join(f"x = {format_sympy(root)}" for root in roots) or "Действительных корней нет"
     return steps, answer
+
 
 def solve_quadratic_square(eq):
     a, b, c = get_coeffs(eq)
-    if a != 1:
+    if simplify(a - 1) != 0:
         return None, None
-    steps = [
-        ("ШАГ 1 · Уравнение", f"x² + {b}x + {c} = 0"),
-        ("ШАГ 2 · Выделяем квадрат",
-         f"(x + {b//2})² − {b//2}² + {c} = 0"),
-        ("ШАГ 3 · Переносим",
-         f"(x + {b//2})² = {(b//2)**2 - c}"),
-    ]
+    half_b = simplify(b / 2)
+    right = simplify(half_b**2 - c)
     roots = solve(eq, x)
-    answer = ",  ".join(f"x = {format_sympy(r)}" for r in roots) or "корней нет"
+    steps = [
+        ("ШАГ 1 · Уравнение", f"x² + ({b})x + ({c}) = 0"),
+        ("ШАГ 2 · Выделяем полный квадрат", f"(x + ({format_sympy(half_b)}))² − ({format_sympy(half_b)})² + ({c}) = 0"),
+        ("ШАГ 3 · Переносим", f"(x + ({format_sympy(half_b)}))² = {format_sympy(right)}"),
+    ]
+    answer = ",  ".join(f"x = {format_sympy(root)}" for root in roots) or "Действительных корней нет"
     return steps, answer
+
 
 def solve_linear(eq):
+    expression = simplify(eq.lhs - eq.rhs)
+    coefficient = simplify(expression.coeff(x))
+    constant = simplify(expression.subs(x, 0))
+    if coefficient == 0:
+        answer = "Бесконечно много решений" if constant == 0 else "Решений нет"
+        return [("ШАГ 1 · Упрощаем", str(expression)), ("ШАГ 2 · Ответ", answer)], answer
+    root = simplify(-constant / coefficient)
     steps = [
-        ("ШАГ 1 · Уравнение", str(eq)),
-        ("ШАГ 2 · Переносим всё с x влево", ""),
+        ("ШАГ 1 · Уравнение", f"{eq.lhs} = {eq.rhs}"),
+        ("ШАГ 2 · Переносим и приводим подобные", f"{coefficient}x = {-constant}"),
+        ("ШАГ 3 · Делим на коэффициент при x", f"x = {format_sympy(root)}"),
     ]
-    sol = solve(eq, x)
-    answer = f"x = {format_sympy(sol[0])}" if sol else "Решений нет"
-    steps.append(("ШАГ 3 · Ответ", answer))
-    return steps, answer
+    return steps, f"x = {format_sympy(root)}"
+
 
 def solve_fraction(eq):
-    steps = []
-    expr = together(eq.lhs - eq.rhs)
-    d = denom(expr)
-    steps.append(("ШАГ 1 · ОДЗ",
-                  f"Знаменатель ≠ 0:\n{d} ≠ 0"))
-    steps.append(("ШАГ 2 · Умножаем на общий знаменатель",
-                  f"{eq.lhs} = {eq.rhs}\n→ {expr} = 0"))
-    roots = solve(eq, x)
+    expression = together(eq.lhs - eq.rhs)
+    denominator = denom(expression)
+    numerator = expression.as_numer_denom()[0]
+    steps = [("ШАГ 1 · ОДЗ", f"Знаменатель не должен равняться нулю: {denominator} ≠ 0")]
+    roots = solve(numerator, x)
     valid = []
-    for r in roots:
+    for root in roots:
         try:
-            if d.subs(x, r) != 0:
-                valid.append(r)
+            if simplify(denominator.subs(x, root)) != 0 and root.is_real is not False:
+                valid.append(root)
         except Exception:
-            pass
-    steps.append(("ШАГ 3 · Проверка ОДЗ",
-                  "Подставляем корни в знаменатель:\n"
-                  + "\n".join(f"x = {format_sympy(r)} → ✓" for r in valid)))
-    answer = ",  ".join(f"x = {format_sympy(r)}" for r in valid) or "корней нет (ОДЗ)"
+            continue
+    steps.append(("ШАГ 2 · Убираем знаменатель", f"Решаем уравнение {numerator} = 0"))
+    checks = "\n".join(f"x = {format_sympy(root)} — подходит" for root in valid) or "Подходящих корней нет."
+    steps.append(("ШАГ 3 · Проверяем ОДЗ", checks))
+    answer = ",  ".join(f"x = {format_sympy(root)}" for root in valid) or "Корней нет с учётом ОДЗ"
     return steps, answer
+
+
+def _solve_system(equations):
+    try:
+        return solve(equations, [x, y], dict=True)
+    except Exception:
+        return []
+
 
 def solve_system_subst(eqs):
-    eq1, eq2 = eqs
-    try:
-        sol = solve(eqs, [x, y], dict=True)
-    except Exception:
-        sol = []
+    solutions = _solve_system(eqs)
     steps = [
-        ("ШАГ 1 · Система", f"{eq1}\n{eq2}"),
-        ("ШАГ 2 · Выражаем одну переменную",
-         "Из первого уравнения выражаем x (или y)"),
-        ("ШАГ 3 · Подставляем во второе",
-         "Получаем уравнение с одной переменной"),
-        ("ШАГ 4 · Находим вторую",
-         "Подставляем найденное обратно"),
+        ("ШАГ 1 · Система", f"{eqs[0]}\n{eqs[1]}"),
+        ("ШАГ 2 · Выражаем переменную", "Выразим одну переменную из первого уравнения и подставим её во второе."),
+        ("ШАГ 3 · Находим первую переменную", "Решаем полученное уравнение."),
+        ("ШАГ 4 · Находим вторую переменную", "Подставляем найденное значение обратно в одно из уравнений."),
     ]
-    if sol:
-        answer = ",  ".join(f"{k} = {format_sympy(v)}" for k, v in sol[0].items())
-    else:
-        answer = "решений нет"
+    answer = _format_system_solutions(solutions)
     return steps, answer
 
+
 def solve_system_add(eqs):
-    eq1, eq2 = eqs
-    try:
-        sol = solve(eqs, [x, y], dict=True)
-    except Exception:
-        sol = []
+    solutions = _solve_system(eqs)
     steps = [
-        ("ШАГ 1 · Система", f"{eq1}\n{eq2}"),
-        ("ШАГ 2 · Умножаем так, чтобы коэффициенты совпали",
-         "При одной переменной коэффициенты должны быть "
-         "противоположными (a и −a)"),
-        ("ШАГ 3 · Складываем уравнения",
-         "Одна переменная исчезает → решаем линейное"),
-        ("ШАГ 4 · Возвращаемся ко второй переменной", ""),
+        ("ШАГ 1 · Система", f"{eqs[0]}\n{eqs[1]}"),
+        ("ШАГ 2 · Подготавливаем уравнения", "Умножаем уравнения при необходимости, чтобы коэффициенты одной переменной стали противоположными."),
+        ("ШАГ 3 · Складываем уравнения", "Складываем левые и правые части: одна переменная исключается."),
+        ("ШАГ 4 · Находим вторую переменную", "Подставляем найденное значение в исходное уравнение."),
     ]
-    if sol:
-        answer = ",  ".join(f"{k} = {format_sympy(v)}" for k, v in sol[0].items())
-    else:
-        answer = "решений нет"
-    return steps, answer
+    return steps, _format_system_solutions(solutions)
+
+
+def _format_system_solutions(solutions):
+    if not solutions:
+        return "Решений нет или система имеет особый вид."
+    return ";  ".join(
+        ", ".join(f"{name} = {format_sympy(value)}" for name, value in solution.items())
+        for solution in solutions
+    )
+
 
 def solve_system(eqs, method: str):
     if method == "system_subst":
@@ -246,39 +257,60 @@ def solve_system(eqs, method: str):
         return solve_system_add(eqs)
     return None, None
 
+
+def _parse_user_number(value):
+    value = value.strip().replace("х", "x").replace("Х", "x").replace(",", ".")
+    value = re.sub(r"^x\d*=?", "", value)
+    value = value.replace("√", "sqrt")
+    if not value:
+        raise ValueError("Пустое значение")
+    if not re.fullmatch(r"[0-9xXyY+\-*/().\s]+", value):
+        raise ValueError("Недопустимый ответ")
+    return simplify(sympify(value, locals={"x": x, "y": y}))
+
+
 def check_answer(task_text: str, user_answer: str) -> bool:
-    eq = parse_equation(task_text)
-    if eq is None:
-        eqs = parse_system(task_text)
-        if eqs:
-            sol = solve(eqs, [x, y], dict=True)
-            if not sol:
-                return False
-            correct = {str(k): str(v) for k, v in sol[0].items()}
-            user = user_answer.lower().replace(" ", "")
-            for var, val in correct.items():
-                if f"{var}={val}" not in user and val not in user:
-                    return False
-            return True
+    """Проверяет числовые корни и ответы для систем, не сравнивая строки буквально."""
+    if not isinstance(user_answer, str) or not user_answer.strip():
+        return False
+    equations = parse_system(task_text) if ";" in task_text else None
+    if equations:
+        solutions = _solve_system(equations)
+        if not solutions:
+            return False
+        user = user_answer.lower().replace(" ", "").replace("х", "x")
+        for solution in solutions:
+            try:
+                matches = True
+                for name, value in solution.items():
+                    match = re.search(rf"{name}\s*=\s*([^,;]+)", user)
+                    if not match or simplify(_parse_user_number(match.group(1)) - value) != 0:
+                        matches = False
+                        break
+                if matches:
+                    return True
+            except Exception:
+                continue
         return False
 
-    roots = solve(eq, x)
-    if not roots:
+    equation = parse_equation(task_text)
+    if equation is None:
         return False
-    user = user_answer.lower().replace(" ", "").replace("х", "x")
-    user_parts = re.split(r"[,;]", user)
-    user_vals = set()
-    for p in user_parts:
-        p = p.replace("x=", "").strip()
-        if p:
-            try:
-                user_vals.add(float(p))
-            except ValueError:
-                pass
-    correct_vals = set()
-    for r in roots:
+    correct_roots = solve(equation, x)
+    if not correct_roots:
+        return False
+    pieces = [piece for piece in re.split(r"[,;\s]+", user_answer.replace("х", "x")) if piece]
+    try:
+        user_roots = [_parse_user_number(piece) for piece in pieces]
+    except Exception:
+        # Поддержка записи вида «x1=3, x2=4».
         try:
-            correct_vals.add(float(r))
-        except (ValueError, TypeError):
-            pass
-    return user_vals == correct_vals
+            user_roots = [_parse_user_number(piece) for piece in re.findall(r"x\d*\s*=\s*([^,;]+)", user_answer.lower())]
+        except Exception:
+            return False
+    if not user_roots:
+        return False
+    return len(user_roots) == len(correct_roots) and all(
+        any(simplify(user_root - correct_root) == 0 for correct_root in correct_roots)
+        for user_root in user_roots
+    )
