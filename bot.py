@@ -15,7 +15,7 @@ from config import BOT_TOKEN, METHOD_NAMES, available_methods
 from database import (
     init_db, get_grade, set_grade, save_history, get_history,
 )
-from texts import WELCOME, HELP, TERMS, PRACTICE_TASKS
+from texts import WELCOME, HELP, TERMS, PRACTICE_TASKS, HISTORY_DATES
 from keyboards import class_kb, methods_kb, step_kb, practice_kb
 from solver import (
     parse_equation, parse_system, detect_type, is_fraction,
@@ -62,10 +62,7 @@ async def history_cmd(msg: Message):
     text = "📜 <b>Твоя история решений</b>\n\n"
     for i, (task, answer, method, ts) in enumerate(rows, 1):
         m_name = METHOD_NAMES.get(method, method)
-        
-        # Превращаем дату из базы в красивый формат (ДД.ММ.ГГГГ ЧЧ:ММ)
         try:
-            # Render хранит время в формате UTC строки, обрезаем миллисекунды
             dt = datetime.strptime(ts.split('.')[0], "%Y-%m-%d %H:%M:%S")
             date_str = dt.strftime("%d.%m.%Y в %H:%M")
         except Exception:
@@ -85,9 +82,7 @@ async def set_user_class(msg: Message, state: FSMContext):
     await set_grade(msg.from_user.id, grade)
     await msg.answer(
         f"✅ Класс: {msg.text}\n\n"
-        "Пришли задачу:\n"
-        "<code>x^2 - 5x + 6 = 0</code>\n"
-        "<code>x+y=5; x-y=1</code>",
+        "Пришли задачу или напиши год:",
         parse_mode="HTML",
     )
     await state.set_state(UserState.waiting_task)
@@ -97,6 +92,23 @@ async def handle_text(msg: Message, state: FSMContext):
     if msg.from_user.id in practice_data:
         await check_practice(msg)
         return
+    
+    text = msg.text.strip()
+    
+    # --- ПОИСК ИСТОРИЧЕСКОЙ ДАТЫ ---
+    # Ищем любые 4 цифры подряд в тексте (например, "1709", "в 1945 году")
+    match = re.search(r'\b(\d{4})\b', text)
+    if match:
+        year = match.group(1)
+        if year in HISTORY_DATES:
+            fact = HISTORY_DATES[year]
+            await msg.answer(
+                f"🏛 <b>Событие {year} года:</b>\n\n{fact}",
+                parse_mode="HTML"
+            )
+            return
+
+    # Если это не история, отправляем в математику
     await process_task(msg, state, msg.text)
 
 async def process_task(msg: Message, state: FSMContext, text: str):
@@ -105,9 +117,7 @@ async def process_task(msg: Message, state: FSMContext, text: str):
     if ";" in text:
         eqs = parse_system(text)
         if eqs is None:
-            await msg.answer("🤔 Не понял систему. Формат:\n"
-                             "<code>x+y=5; x-y=1</code>",
-                             parse_mode="HTML")
+            await msg.answer("🤔 Не понял систему. Формат:\n<code>x+y=5; x-y=1</code>", parse_mode="HTML")
             return
         user_tasks[msg.from_user.id] = text
         methods = ["system_subst", "system_add"]
@@ -115,8 +125,7 @@ async def process_task(msg: Message, state: FSMContext, text: str):
             methods.append("system_graphic")
         methods = [m for m in methods if available_methods(m, user_grade)]
         await msg.answer(
-            f"✅ Система уравнений:\n<code>{text}</code>\n\n"
-            f"Выбери способ 👇",
+            f"✅ Система уравнений:\n<code>{text}</code>\n\nВыбери способ 👇",
             parse_mode="HTML",
             reply_markup=methods_kb(methods, user_grade),
         )
@@ -124,11 +133,7 @@ async def process_task(msg: Message, state: FSMContext, text: str):
 
     eq = parse_equation(text)
     if eq is None:
-        await msg.answer(
-            "🤔 Не понял уравнение. Пример:\n"
-            "<code>x^2 - 5x + 6 = 0</code>",
-            parse_mode="HTML",
-        )
+        await msg.answer("🤔 Не понял. Напиши уравнение (<code>x^2-5x+6=0</code>) или год (<code>1709</code>).", parse_mode="HTML")
         return
 
     if is_fraction(eq):
@@ -149,9 +154,7 @@ async def process_task(msg: Message, state: FSMContext, text: str):
             methods.append("quadratic_square")
         methods = [m for m in methods if available_methods(m, user_grade)]
         await msg.answer(
-            f"✅ Распознано: <code>{eq}</code>\n"
-            f"Тема: <b>Квадратное уравнение</b>\n\n"
-            f"Выбери способ 👇",
+            f"✅ Распознано: <code>{eq}</code>\nТема: <b>Квадратное уравнение</b>\n\nВыбери способ 👇",
             parse_mode="HTML",
             reply_markup=methods_kb(methods, user_grade),
         )
@@ -164,8 +167,7 @@ async def process_task(msg: Message, state: FSMContext, text: str):
         await msg.answer("📝 Решение:")
         await send_step(msg, msg.from_user.id)
     else:
-        await msg.answer("😕 Пока умею: квадратные, линейные, "
-                         "дроби и системы.")
+        await msg.answer("😕 Пока умею: квадратные, линейные, дроби, системы и историю.")
 
 @dp.callback_query(F.data.startswith("method:"))
 async def choose_method(cb: CallbackQuery):
@@ -271,8 +273,7 @@ async def send_practice_task(target, user_id):
     task, ans = random.choice(PRACTICE_TASKS)
     practice_data[user_id] = {"task": task, "answer": ans}
     await target.answer(
-        f"📝 <b>Реши сам:</b>\n<code>{task}</code>\n\n"
-        f"Напиши ответ (например: <code>3, 4</code>)",
+        f"📝 <b>Реши сам:</b>\n<code>{task}</code>\n\nНапиши ответ (например: <code>3, 4</code>)",
         parse_mode="HTML",
         reply_markup=practice_kb(),
     )
@@ -302,10 +303,7 @@ async def check_practice(msg: Message):
         )
         practice_data.pop(user_id, None)
     else:
-        await msg.answer(
-            "❌ Не совсем. Попробуй ещё раз.",
-            reply_markup=practice_kb(),
-        )
+        await msg.answer("❌ Не совсем. Попробуй ещё раз.", reply_markup=practice_kb())
 
 # --- ЗАГЛУШКА ДЛЯ RENDER ---
 async def start_dummy_server():
