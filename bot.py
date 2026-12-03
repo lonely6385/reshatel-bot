@@ -2,6 +2,7 @@ import asyncio
 import random
 import re
 import os
+from datetime import datetime
 from aiohttp import web
 
 from aiogram import Bot, Dispatcher, F
@@ -32,7 +33,7 @@ class UserState(StatesGroup):
 
 user_solutions = {}
 practice_data = {}
-user_tasks = {} # <--- Память для уравнений
+user_tasks = {}
 
 @dp.message(CommandStart())
 async def start(msg: Message, state: FSMContext):
@@ -57,13 +58,24 @@ async def history_cmd(msg: Message):
     if not rows:
         await msg.answer("📭 История пуста.")
         return
-    text = "📜 <b>Последние задачи</b>\n\n"
+    
+    text = "📜 <b>Твоя история решений</b>\n\n"
     for i, (task, answer, method, ts) in enumerate(rows, 1):
         m_name = METHOD_NAMES.get(method, method)
+        
+        # Превращаем дату из базы в красивый формат (ДД.ММ.ГГГГ ЧЧ:ММ)
+        try:
+            # Render хранит время в формате UTC строки, обрезаем миллисекунды
+            dt = datetime.strptime(ts.split('.')[0], "%Y-%m-%d %H:%M:%S")
+            date_str = dt.strftime("%d.%m.%Y в %H:%M")
+        except Exception:
+            date_str = "Дата неизвестна"
+
         text += (
-            f"{i}. <code>{task}</code>\n"
-            f"   → {answer}\n"
-            f"   <i>{m_name}</i>\n\n"
+            f"🗓 <b>{date_str}</b>\n"
+            f"<code>{task}</code>\n"
+            f"→ Ответ: <b>{answer}</b>\n"
+            f"<i>({m_name})</i>\n\n"
         )
     await msg.answer(text, parse_mode="HTML")
 
@@ -131,7 +143,7 @@ async def process_task(msg: Message, state: FSMContext, text: str):
 
     eq_type = detect_type(eq)
     if eq_type == "quadratic":
-        user_tasks[msg.from_user.id] = text  # <--- ТЕПЕРЬ СОХРАНЯЕМ ТЕКСТ
+        user_tasks[msg.from_user.id] = text
         methods = ["quadratic_disc", "quadratic_vieta", "quadratic_factor"]
         if user_grade >= 9:
             methods.append("quadratic_square")
