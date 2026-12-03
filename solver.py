@@ -9,7 +9,9 @@ x, y = symbols("x y")
 TRANSFORMS = standard_transformations + (implicit_multiplication_application,)
 
 def parse_equation(text: str):
-    text = text.replace(" ", "")
+    # Заменяем ^ на ** для правильного понимания SymPy
+    text = text.replace("^", "**").replace(" ", "")
+    
     if "=" in text:
         left, right = text.split("=", 1)
     else:
