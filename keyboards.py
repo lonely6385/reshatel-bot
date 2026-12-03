@@ -2,7 +2,7 @@ from aiogram.types import (
     InlineKeyboardMarkup, InlineKeyboardButton,
     ReplyKeyboardMarkup, KeyboardButton,
 )
-from config import METHOD_NAMES, mark_emoji, grade_label
+from config import METHOD_NAMES, mark_emoji
 
 def class_kb():
     return ReplyKeyboardMarkup(
@@ -13,8 +13,9 @@ def class_kb():
 def main_menu_kb():
     return ReplyKeyboardMarkup(
         keyboard=[
-            [KeyboardButton(text="📚 Сборник дат"), KeyboardButton(text="📐 Сборник формул")],
-            [KeyboardButton(text="📝 Режим Практики"), KeyboardButton(text="🔄 Сменить класс")]
+            [KeyboardButton(text="📚 История"), KeyboardButton(text="📐 Математика")],
+            [KeyboardButton(text="🔬 Физика"), KeyboardButton(text="📝 Практика")],
+            [KeyboardButton(text="🔄 Сменить класс"), KeyboardButton(text="ℹ️ Помощь")]
         ],
         resize_keyboard=True
     )
@@ -23,14 +24,23 @@ def history_menu_kb():
     return InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="🏺 Древний мир", callback_data="hist_cat:ancient")],
         [InlineKeyboardButton(text="🏰 Средние века", callback_data="hist_cat:middle")],
-        [InlineKeyboardButton(text="👑 Новое время и Россия", callback_data="hist_cat:modern")],
+        [InlineKeyboardButton(text="👑 Россия и Мир (XVI-XIX)", callback_data="hist_cat:modern")],
+        [InlineKeyboardButton(text="🚀 XX - XXI век", callback_data="hist_cat:contemporary")],
     ])
 
-def formulas_menu_kb():
+def math_menu_kb():
     return InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="Квадратные уравнения", callback_data="form:quad")],
         [InlineKeyboardButton(text="Сокращенное умножение", callback_data="form:short")],
         [InlineKeyboardButton(text="Свойства степеней", callback_data="form:power")],
+    ])
+
+def physics_menu_kb():
+    return InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="Механика (Движение, сила)", callback_data="phys:mech")],
+        [InlineKeyboardButton(text="Тепловые явления", callback_data="phys:heat")],
+        [InlineKeyboardButton(text="Электричество", callback_data="phys:elec")],
+        [InlineKeyboardButton(text="Оптика", callback_data="phys:optics")],
     ])
 
 def methods_kb(methods: list, user_grade: int) -> InlineKeyboardMarkup:
