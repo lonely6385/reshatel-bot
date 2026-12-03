@@ -286,4 +286,38 @@ async def practice_new(cb: CallbackQuery):
     await cb.answer()
 
 @dp.callback_query(F.data == "practice:stop")
-async def practice_stop
+async def practice_stop(cb: CallbackQuery, state: FSMContext):
+    practice_data.pop(cb.from_user.id, None)
+    await state.set_state(UserState.waiting_task)
+    await cb.message.answer("👌 Ок! Пришли новую задачу.", reply_markup=main_menu_kb())
+    await cb.answer()
+
+async def check_practice(msg: Message):
+    user_id = msg.from_user.id
+    data = practice_data.get(user_id)
+    if not data: return
+    if check_answer(data["task"], msg.text):
+        await msg.answer(f"✅ Верно! Ответ: <code>{data['answer']}</code>", parse_mode="HTML", reply_markup=practice_kb())
+        practice_data.pop(user_id, None)
+    else:
+        await msg.answer("❌ Не совсем. Попробуй ещё раз.", reply_markup=practice_kb())
+
+async def start_dummy_server():
+    app = web.Application()
+    app.router.add_get('/', lambda r: web.Response(text="Bot is alive!"))
+    runner = web.AppRunner(app)
+    await runner.setup()
+    port = int(os.environ.get("PORT", 8080))
+    site = web.TCPSite(runner, "0.0.0.0", port)
+    await site.start()
+
+async def main():
+    await init_db()
+    print("🤖 Бот запущен")
+    await asyncio.gather(
+        start_dummy_server(),
+        dp.start_polling(bot)
+    )
+
+if __name__ == "__main__":
+    asyncio.run(main())
