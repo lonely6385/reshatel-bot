@@ -30,9 +30,8 @@ def history_menu_kb():
 
 def math_menu_kb():
     return InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text="Квадратные уравнения", callback_data="form:quad")],
-        [InlineKeyboardButton(text="Сокращенное умножение", callback_data="form:short")],
-        [InlineKeyboardButton(text="Свойства степеней", callback_data="form:power")],
+        [InlineKeyboardButton(text="📖 Сборник формул Алгебры", callback_data="form:algebra")],
+        [InlineKeyboardButton(text="📐 Сборник теорем Геометрии", callback_data="form:geometry")],
     ])
 
 def physics_menu_kb():
