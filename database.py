@@ -48,6 +48,7 @@ async def save_history(user_id: int, task: str, answer: str, method: str):
 
 async def get_history(user_id: int, limit: int = 10):
     async with aiosqlite.connect(DB_PATH) as db:
+        # Тут мы забираем created_at (дату)
         async with db.execute(
             "SELECT task, answer, method, created_at FROM history "
             "WHERE user_id = ? ORDER BY id DESC LIMIT ?",
