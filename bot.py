@@ -1,0 +1,300 @@
+import asyncio
+import random
+import re
+
+from aiogram import Bot, Dispatcher, F
+from aiogram.types import Message, CallbackQuery
+from aiogram.filters import Command, CommandStart
+from aiogram.fsm.context import FSMContext
+from aiogram.fsm.state import State, StatesGroup
+
+from config import BOT_TOKEN, METHOD_NAMES, available_methods
+from database import (
+    init_db, get_grade, set_grade, save_history, get_history,
+)
+from texts import WELCOME, HELP, TERMS, PRACTICE_TASKS
+from keyboards import class_kb, methods_kb, step_kb, practice_kb
+from solver import (
+    parse_equation, parse_system, detect_type, is_fraction,
+    solve_quadratic_discriminant, solve_quadratic_vieta,
+    solve_quadratic_factor, solve_quadratic_square,
+    solve_linear, solve_fraction, solve_system, check_answer,
+)
+
+bot = Bot(token=BOT_TOKEN)
+dp = Dispatcher()
+
+class UserState(StatesGroup):
+    waiting_task = State()
+    practice = State()
+
+user_solutions = {}
+practice_data = {}
+
+@dp.message(CommandStart())
+async def start(msg: Message, state: FSMContext):
+    await state.clear()
+    await init_db()
+    await msg.answer(WELCOME, parse_mode="HTML")
+    await msg.answer("Выбери свой класс:", reply_markup=class_kb())
+    await state.set_state(UserState.waiting_task)
+
+@dp.message(Command("help"))
+async def help_cmd(msg: Message):
+    await msg.answer(HELP, parse_mode="HTML")
+
+@dp.message(Command("class"))
+async def change_class(msg: Message, state: FSMContext):
+    await msg.answer("Выбери класс:", reply_markup=class_kb())
+    await state.set_state(UserState.waiting_task)
+
+@dp.message(Command("history"))
+async def history_cmd(msg: Message):
+    rows = await get_history(msg.from_user.id, limit=10)
+    if not rows:
+        await msg.answer("📭 История пуста.")
+        return
+    text = "📜 <b>Последние задачи</b>\n\n"
+    for i, (task, answer, method, ts) in enumerate(rows, 1):
+        m_name = METHOD_NAMES.get(method, method)
+        text += (
+            f"{i}. <code>{task}</code>\n"
+            f"   → {answer}\n"
+            f"   <i>{m_name}</i>\n\n"
+        )
+    await msg.answer(text, parse_mode="HTML")
+
+@dp.message(F.text.in_({"7 класс", "8 класс", "9 класс"}))
+async def set_user_class(msg: Message, state: FSMContext):
+    grade = int(msg.text[0])
+    await set_grade(msg.from_user.id, grade)
+    await msg.answer(
+        f"✅ Класс: {msg.text}\n\n"
+        "Пришли задачу:\n"
+        "<code>x^2 - 5x + 6 = 0</code>\n"
+        "<code>x+y=5; x-y=1</code>",
+        parse_mode="HTML",
+    )
+    await state.set_state(UserState.waiting_task)
+
+@dp.message(F.text & ~F.text.startswith("/"))
+async def handle_text(msg: Message, state: FSMContext):
+    if msg.from_user.id in practice_data:
+        await check_practice(msg)
+        return
+    await process_task(msg, state, msg.text)
+
+async def process_task(msg: Message, state: FSMContext, text: str):
+    user_grade = await get_grade(msg.from_user.id)
+
+    if ";" in text:
+        eqs = parse_system(text)
+        if eqs is None:
+            await msg.answer("🤔 Не понял систему. Формат:\n"
+                             "<code>x+y=5; x-y=1</code>",
+                             parse_mode="HTML")
+            return
+        methods = ["system_subst", "system_add"]
+        if user_grade >= 9:
+            methods.append("system_graphic")
+        methods = [m for m in methods if available_methods(m, user_grade)]
+        await msg.answer(
+            f"✅ Система уравнений:\n<code>{text}</code>\n\n"
+            f"Выбери способ 👇",
+            parse_mode="HTML",
+            reply_markup=methods_kb(methods, user_grade),
+        )
+        return
+
+    eq = parse_equation(text)
+    if eq is None:
+        await msg.answer(
+            "🤔 Не понял уравнение. Пример:\n"
+            "<code>x^2 - 5x + 6 = 0</code>",
+            parse_mode="HTML",
+        )
+        return
+
+    if is_fraction(eq):
+        steps, answer = solve_fraction(eq)
+        user_solutions[msg.from_user.id] = {
+            "steps": steps, "index": 0, "answer": answer,
+            "method": "fractions", "task": text,
+        }
+        await msg.answer("✅ Уравнение с дробями. 📝 По шагам:")
+        await send_step(msg, msg.from_user.id)
+        return
+
+    eq_type = detect_type(eq)
+    if eq_type == "quadratic":
+        methods = ["quadratic_disc", "quadratic_vieta", "quadratic_factor"]
+        if user_grade >= 9:
+            methods.append("quadratic_square")
+        methods = [m for m in methods if available_methods(m, user_grade)]
+        await msg.answer(
+            f"✅ Распознано: <code>{eq}</code>\n"
+            f"Тема: <b>Квадратное уравнение</b>\n\n"
+            f"Выбери способ 👇",
+            parse_mode="HTML",
+            reply_markup=methods_kb(methods, user_grade),
+        )
+    elif eq_type == "linear":
+        steps, answer = solve_linear(eq)
+        user_solutions[msg.from_user.id] = {
+            "steps": steps, "index": 0, "answer": answer,
+            "method": "linear", "task": text,
+        }
+        await msg.answer("📝 Решение:")
+        await send_step(msg, msg.from_user.id)
+    else:
+        await msg.answer("😕 Пока умею: квадратные, линейные, "
+                         "дроби и системы.")
+
+@dp.callback_query(F.data.startswith("method:"))
+async def choose_method(cb: CallbackQuery):
+    method = cb.data.split(":")[1]
+    user_id = cb.from_user.id
+    text = cb.message.text or ""
+
+    m = re.search(r"<code>(.+?)</code>", text)
+    if not m:
+        await cb.answer("Ошибка")
+        return
+
+    if "Система" in text:
+        eqs = parse_system(m.group(1))
+        steps, answer = solve_system(eqs, method)
+    else:
+        eq = parse_equation(m.group(1))
+        steps, answer = dispatch_method(method, eq)
+
+    if steps is None:
+        await cb.answer("Этот способ не применим", show_alert=True)
+        return
+
+    user_solutions[user_id] = {
+        "steps": steps, "index": 0, "answer": answer,
+        "method": method, "task": m.group(1),
+    }
+    await cb.message.answer("📝 Решение по шагам:")
+    await send_step(cb.message, user_id)
+    await cb.answer()
+
+def dispatch_method(method, eq):
+    if method == "quadratic_disc":
+        return solve_quadratic_discriminant(eq)
+    if method == "quadratic_vieta":
+        return solve_quadratic_vieta(eq)
+    if method == "quadratic_factor":
+        return solve_quadratic_factor(eq)
+    if method == "quadratic_square":
+        return solve_quadratic_square(eq)
+    return None, None
+
+async def send_step(target, user_id):
+    data = user_solutions.get(user_id)
+    if not data:
+        return
+    idx = data["index"]
+    steps = data["steps"]
+    if idx < len(steps):
+        title, body = steps[idx]
+        is_last = (idx == len(steps) - 1)
+        body_str = f"\n\n<code>{body}</code>" if body else ""
+        await target.answer(
+            f"<b>{title}</b>{body_str}",
+            parse_mode="HTML",
+            reply_markup=step_kb(is_last),
+        )
+    else:
+        await finish_solution(target, user_id)
+
+async def finish_solution(target, user_id):
+    data = user_solutions.get(user_id)
+    if not data:
+        return
+    await target.answer(
+        f"🎯 <b>Ответ:</b> <code>{data['answer']}</code>",
+        parse_mode="HTML",
+    )
+    await save_history(user_id, data["task"], data["answer"], data["method"])
+    user_solutions.pop(user_id, None)
+
+@dp.callback_query(F.data == "step:next")
+async def step_next(cb: CallbackQuery):
+    data = user_solutions.get(cb.from_user.id)
+    if not data:
+        await cb.answer("Сначала пришли задачу")
+        return
+    data["index"] += 1
+    if data["index"] < len(data["steps"]):
+        await send_step(cb.message, cb.from_user.id)
+    else:
+        await finish_solution(cb.message, cb.from_user.id)
+    await cb.answer()
+
+@dp.callback_query(F.data.startswith("term:"))
+async def show_term(cb: CallbackQuery):
+    key = cb.data.split(":")[1]
+    term = TERMS.get(key)
+    if not term:
+        await cb.answer("Нет термина")
+        return
+    await cb.message.answer(
+        f"<b>{term['title']}</b>\n\n{term['body']}",
+        parse_mode="HTML",
+    )
+    await cb.answer()
+
+@dp.message(Command("practice"))
+async def practice_start(msg: Message, state: FSMContext):
+    await send_practice_task(msg, msg.from_user.id)
+    await state.set_state(UserState.practice)
+
+async def send_practice_task(target, user_id):
+    task, ans = random.choice(PRACTICE_TASKS)
+    practice_data[user_id] = {"task": task, "answer": ans}
+    await target.answer(
+        f"📝 <b>Реши сам:</b>\n<code>{task}</code>\n\n"
+        f"Напиши ответ (например: <code>3, 4</code>)",
+        parse_mode="HTML",
+        reply_markup=practice_kb(),
+    )
+
+@dp.callback_query(F.data == "practice:new")
+async def practice_new(cb: CallbackQuery):
+    await send_practice_task(cb.message, cb.from_user.id)
+    await cb.answer()
+
+@dp.callback_query(F.data == "practice:stop")
+async def practice_stop(cb: CallbackQuery, state: FSMContext):
+    practice_data.pop(cb.from_user.id, None)
+    await state.set_state(UserState.waiting_task)
+    await cb.message.answer("👌 Ок! Пришли новую задачу.")
+    await cb.answer()
+
+async def check_practice(msg: Message):
+    user_id = msg.from_user.id
+    data = practice_data.get(user_id)
+    if not data:
+        return
+    if check_answer(data["task"], msg.text):
+        await msg.answer(
+            f"✅ Верно! Ответ: <code>{data['answer']}</code>",
+            parse_mode="HTML",
+            reply_markup=practice_kb(),
+        )
+        practice_data.pop(user_id, None)
+    else:
+        await msg.answer(
+            "❌ Не совсем. Попробуй ещё раз.",
+            reply_markup=practice_kb(),
+        )
+
+async def main():
+    await init_db()
+    print("🤖 Бот запущен")
+    await dp.start_polling(bot)
+
+if __name__ == "__main__":
+    asyncio.run(main())
