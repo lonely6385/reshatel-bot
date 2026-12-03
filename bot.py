@@ -286,6 +286,4 @@ async def practice_new(cb: CallbackQuery):
     await cb.answer()
 
 @dp.callback_query(F.data == "practice:stop")
-async def practice_stop(cb: CallbackQuery, state: FSMContext):
-    practice_data.pop(cb.from_user.id, None)
-    await state
+async def practice_stop
