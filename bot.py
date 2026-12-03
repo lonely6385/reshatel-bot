@@ -1,6 +1,8 @@
 import asyncio
 import random
 import re
+import os
+from aiohttp import web
 
 from aiogram import Bot, Dispatcher, F
 from aiogram.types import Message, CallbackQuery
@@ -30,6 +32,7 @@ class UserState(StatesGroup):
 
 user_solutions = {}
 practice_data = {}
+user_tasks = {} # <--- Память для уравнений
 
 @dp.message(CommandStart())
 async def start(msg: Message, state: FSMContext):
@@ -94,6 +97,7 @@ async def process_task(msg: Message, state: FSMContext, text: str):
                              "<code>x+y=5; x-y=1</code>",
                              parse_mode="HTML")
             return
+        user_tasks[msg.from_user.id] = text
         methods = ["system_subst", "system_add"]
         if user_grade >= 9:
             methods.append("system_graphic")
@@ -127,6 +131,7 @@ async def process_task(msg: Message, state: FSMContext, text: str):
 
     eq_type = detect_type(eq)
     if eq_type == "quadratic":
+        user_tasks[msg.from_user.id] = str(eq)
         methods = ["quadratic_disc", "quadratic_vieta", "quadratic_factor"]
         if user_grade >= 9:
             methods.append("quadratic_square")
@@ -154,18 +159,17 @@ async def process_task(msg: Message, state: FSMContext, text: str):
 async def choose_method(cb: CallbackQuery):
     method = cb.data.split(":")[1]
     user_id = cb.from_user.id
-    text = cb.message.text or ""
-
-    m = re.search(r"<code>(.+?)</code>", text)
-    if not m:
-        await cb.answer("Ошибка")
+    
+    task_text = user_tasks.get(user_id)
+    if not task_text:
+        await cb.answer("Ошибка: пришли задачу заново", show_alert=True)
         return
 
-    if "Система" in text:
-        eqs = parse_system(m.group(1))
+    if ";" in task_text:
+        eqs = parse_system(task_text)
         steps, answer = solve_system(eqs, method)
     else:
-        eq = parse_equation(m.group(1))
+        eq = parse_equation(task_text)
         steps, answer = dispatch_method(method, eq)
 
     if steps is None:
@@ -174,7 +178,7 @@ async def choose_method(cb: CallbackQuery):
 
     user_solutions[user_id] = {
         "steps": steps, "index": 0, "answer": answer,
-        "method": method, "task": m.group(1),
+        "method": method, "task": task_text,
     }
     await cb.message.answer("📝 Решение по шагам:")
     await send_step(cb.message, user_id)
@@ -291,10 +295,23 @@ async def check_practice(msg: Message):
             reply_markup=practice_kb(),
         )
 
+# --- ЗАГЛУШКА ДЛЯ RENDER (Чтобы он не ругался на порты) ---
+async def start_dummy_server():
+    app = web.Application()
+    app.router.add_get('/', lambda r: web.Response(text="Bot is alive!"))
+    runner = web.AppRunner(app)
+    await runner.setup()
+    port = int(os.environ.get("PORT", 8080))
+    site = web.TCPSite(runner, "0.0.0.0", port)
+    await site.start()
+
 async def main():
     await init_db()
     print("🤖 Бот запущен")
-    await dp.start_polling(bot)
+    await asyncio.gather(
+        start_dummy_server(),
+        dp.start_polling(bot)
+    )
 
 if __name__ == "__main__":
     asyncio.run(main())
