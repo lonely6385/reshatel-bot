@@ -131,7 +131,7 @@ async def process_task(msg: Message, state: FSMContext, text: str):
 
     eq_type = detect_type(eq)
     if eq_type == "quadratic":
-        user_tasks[msg.from_user.id] = str(eq)
+        user_tasks[msg.from_user.id] = text  # <--- ТЕПЕРЬ СОХРАНЯЕМ ТЕКСТ
         methods = ["quadratic_disc", "quadratic_vieta", "quadratic_factor"]
         if user_grade >= 9:
             methods.append("quadratic_square")
@@ -295,7 +295,7 @@ async def check_practice(msg: Message):
             reply_markup=practice_kb(),
         )
 
-# --- ЗАГЛУШКА ДЛЯ RENDER (Чтобы он не ругался на порты) ---
+# --- ЗАГЛУШКА ДЛЯ RENDER ---
 async def start_dummy_server():
     app = web.Application()
     app.router.add_get('/', lambda r: web.Response(text="Bot is alive!"))
