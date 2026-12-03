@@ -24,7 +24,7 @@ from texts import (
 from keyboards import (
     class_kb, main_menu_kb, algebra_menu_kb, geometry_menu_kb,
     physics_menu_kb, history_menu_kb, chemistry_menu_kb,
-    methods_kb, step_kb, practice_kb, ask_theorem_kb
+    methods_kb, step_kb, practice_kb
 )
 from solver import (
     parse_equation, parse_system, detect_type, is_fraction,
@@ -61,7 +61,7 @@ async def set_user_class(msg: Message, state: FSMContext):
     grade = int(msg.text[0])
     await set_grade(msg.from_user.id, grade)
     await msg.answer(
-        f"✅ Класс: {msg.text}.\nТеперь выбери предмет:", 
+        f"✅ Класс: {msg.text}.\nТеперь выбери предмет или напиши задачу:", 
         reply_markup=main_menu_kb()
     )
     await state.set_state(UserState.waiting_task)
@@ -100,14 +100,14 @@ async def change_class_btn(msg: Message, state: FSMContext):
 async def help_btn(msg: Message):
     await msg.answer(HELP, parse_mode="HTML")
 
-# --- СБОРНИКИ ПО ПРЕДМЕТАМ ---
+# --- СБОРНИКИ ---
 @dp.callback_query(F.data.startswith("alg:"))
 async def show_algebra(cb: CallbackQuery):
     topic = cb.data.split(":")[1]
     if topic == "short":
-        text = "📐 <b>Формулы сокращённого умножения</b>\n\n" + "\n\n".join(ALGEBRA_TERMS[k] for k in ["сокращенное умножение", "разность квадратов", "квадрат суммы", "квадрат разности"] if k in ALGEBRA_TERMS)
+        text = "📐 <b>Сокращённое умножение</b>\n\n" + "\n\n".join(ALGEBRA_TERMS[k] for k in ["сокращенное умножение", "разность квадратов", "квадрат суммы", "квадрат разности", "сумма кубов", "разность кубов"] if k in ALGEBRA_TERMS)
     elif topic == "power":
-        text = "📐 <b>Свойства степеней и корней</b>\n\n" + "\n\n".join(ALGEBRA_TERMS[k] for k in ["степень", "корень"] if k in ALGEBRA_TERMS)
+        text = "📐 <b>Степени и корни</b>\n\n" + "\n\n".join(ALGEBRA_TERMS[k] for k in ["степень", "корень"] if k in ALGEBRA_TERMS)
     elif topic == "progress":
         text = "📈 <b>Прогрессии</b>\n\n" + "\n\n".join(ALGEBRA_TERMS[k] for k in ["прогрессия", "геометрическая прогрессия"] if k in ALGEBRA_TERMS)
     else:
@@ -122,11 +122,9 @@ async def show_geometry(cb: CallbackQuery):
         keys = ["пифагор", "средняя линия", "сумма углов", "площадь треугольника", "синус", "косинус", "тангенс", "теорема косинусов", "теорема синусов"]
         text = "📐 <b>Треугольники</b>\n\n" + "\n\n".join(GEOMETRY_TERMS[k] for k in keys if k in GEOMETRY_TERMS)
     elif topic == "quad":
-        keys = ["площадь трапеции"]
-        text = "📐 <b>Четырёхугольники</b>\n\n" + "\n\n".join(GEOMETRY_TERMS[k] for k in keys if k in GEOMETRY_TERMS)
+        text = "📐 <b>Четырёхугольники</b>\n\n" + "\n\n".join(GEOMETRY_TERMS[k] for k in ["площадь трапеции"] if k in GEOMETRY_TERMS)
     elif topic == "circle":
-        keys = ["площадь круга", "длина окружности", "вписанный угол", "касательная"]
-        text = "⭕ <b>Окружность</b>\n\n" + "\n\n".join(GEOMETRY_TERMS[k] for k in keys if k in GEOMETRY_TERMS)
+        text = "⭕ <b>Окружность</b>\n\n" + "\n\n".join(GEOMETRY_TERMS[k] for k in ["площадь круга", "длина окружности", "вписанный угол", "касательная"] if k in GEOMETRY_TERMS)
     else:
         keys = ["площадь треугольника", "площадь трапеции", "площадь круга", "длина окружности"]
         text = "📐 <b>Площади фигур</b>\n\n" + "\n\n".join(GEOMETRY_TERMS[k] for k in keys if k in GEOMETRY_TERMS)
@@ -151,22 +149,21 @@ async def show_physics(cb: CallbackQuery):
 async def show_chemistry(cb: CallbackQuery):
     topic = cb.data.split(":")[1]
     if topic == "basics":
-        text = "🧪 <b>Основные понятия и законы</b>\n\n" + "\n\n".join(CHEMISTRY_BASICS.values())
+        text = "🧪 <b>Основы химии</b>\n\n" + "\n\n".join(CHEMISTRY_BASICS.values())
     elif topic == "formulas":
-        text = "🧪 <b>Расчётные формулы</b>\n\n" + "\n\n".join(CHEMISTRY_FORMULAS.values())
+        text = "🧪 <b>Формулы</b>\n\n" + "\n\n".join(CHEMISTRY_FORMULAS.values())
     else:
-        text = "🧪 <b>Типы химических реакций</b>\n\n" + "\n\n".join(CHEMISTRY_REACTIONS.values())
+        text = "🧪 <b>Реакции</b>\n\n" + "\n\n".join(CHEMISTRY_REACTIONS.values())
     await send_long(cb.message, text)
     await cb.answer()
 
 @dp.callback_query(F.data.startswith("hist:"))
 async def show_history_terms(cb: CallbackQuery):
     if cb.data == "hist:terms":
-        text = "🏛 <b>Исторические термины</b>\n\n" + "\n\n".join(HISTORY_TERMS.values())
+        text = "🏛 <b>Термины</b>\n\n" + "\n\n".join(HISTORY_TERMS.values())
         await send_long(cb.message, text)
     await cb.answer()
 
-# --- ВЫВОД ДЛИННЫХ СООБЩЕНИЙ ---
 async def send_long(message: Message, text: str):
     if len(text) > 4000:
         for i in range(0, len(text), 4000):
@@ -174,162 +171,79 @@ async def send_long(message: Message, text: str):
     else:
         await message.answer(text, parse_mode="HTML")
 
-# --- ИНТЕРАКТИВНЫЕ ЗАДАЧИ (ДА/НЕТ) ---
-@dp.message(F.text.regexp(r'(?i).*гипотенуза.*'))
-async def ask_pythagoras(msg: Message):
-    # Ищем два числа в тексте (катеты)
-    nums = re.findall(r'\d+', msg.text)
-    if len(nums) >= 2:
-        a, b = int(nums[0]), int(nums[1])
-        await msg.answer(
-            "📐 Для решения этой задачи нужна <b>Теорема Пифагора</b>.\n"
-            "Вы проходили её?",
-            parse_mode="HTML",
-            reply_markup=ask_theorem_kb("pyth", f"{a}:{b}")
-        )
-    else:
-        await msg.answer("Напиши задачу с двумя числами, например: <i>Найди гипотенузу, если катеты 3 и 4</i>", parse_mode="HTML")
-
-@dp.message(F.text.regexp(r'(?i).*площадь круга.*'))
-async def ask_circle(msg: Message):
-    nums = re.findall(r'\d+', msg.text)
-    if len(nums) >= 1:
-        r = int(nums[0])
-        await msg.answer(
-            "⭕ Для решения нужна формула <b>Площади круга (S = πR²)</b>.\n"
-            "Вы проходили её?",
-            parse_mode="HTML",
-            reply_markup=ask_theorem_kb("circle", str(r))
-        )
-    else:
-        await msg.answer("Напиши задачу с числом, например: <i>Найди площадь круга, если радиус 5</i>", parse_mode="HTML")
-
-@dp.message(F.text.regexp(r'(?i).*моль.*'))
-async def ask_chem_mass(msg: Message):
-    nums = re.findall(r'\d+', msg.text)
-    if len(nums) >= 2:
-        n, M = int(nums[0]), int(nums[1])
-        await msg.answer(
-            "🧪 Для решения нужна формула <b>Массы (m = n · M)</b>.\n"
-            "Вы проходили её?",
-            parse_mode="HTML",
-            reply_markup=ask_theorem_kb("chem_mass", f"{n}:{M}")
-        )
-    else:
-        await msg.answer("Напиши задачу с двумя числами, например: <i>Найди массу, если моль 2, а молярная масса 18</i>", parse_mode="HTML")
-
-@dp.message(F.text.regexp(r'(?i).*виета.*'))
-async def ask_vieta(msg: Message):
-    # Ищем уравнение
-    match = re.search(r'x\^2\s*([+-]\s*\d+)x\s*([+-]\s*\d+)', msg.text)
-    if match:
-        b = int(match.group(1).replace(" ", ""))
-        c = int(match.group(2).replace(" ", ""))
-        await msg.answer(
-            "📐 Для решения можно использовать <b>Теорему Виета</b>.\n"
-            "Вы проходили её?",
-            parse_mode="HTML",
-            reply_markup=ask_theorem_kb("vieta", f"{b}:{c}")
-        )
-
-# --- ОБРАБОТКА ОТВЕТОВ НА ЗАДАЧИ ---
-@dp.callback_query(F.data.startswith("solve_yes:"))
-async def solve_problem(cb: CallbackQuery):
-    _, prefix, data = cb.data.split(":")
-    
-    if prefix == "pyth":
-        a, b = map(int, data.split(":"))
-        c = math.sqrt(a**2 + b**2)
-        text = (
-            f"✅ <b>Отлично! Решение по теореме Пифагора:</b>\n\n"
-            f"Дано: катеты a = {a}, b = {b}\n"
-            f"Формула: <b>c² = a² + b²</b>\n"
-            f"c² = {a}² + {b}² = {a**2} + {b**2} = {a**2 + b**2}\n"
-            f"c = √{a**2 + b**2} = <b>{c:g}</b>\n\n"
-            f"🎯 Ответ: гипотенуза = <b>{c:g}</b>"
-        )
-    elif prefix == "circle":
-        r = int(data)
-        S = math.pi * r**2
-        text = (
-            f"✅ <b>Отлично! Решение:</b>\n\n"
-            f"Дано: R = {r}\n"
-            f"Формула: <b>S = πR²</b>\n"
-            f"S = 3.14 · {r}² = 3.14 · {r**2} = <b>{S:.2f}</b>\n\n"
-            f"🎯 Ответ: S ≈ <b>{S:.2f}</b>"
-        )
-    elif prefix == "chem_mass":
-        n, M = map(int, data.split(":"))
-        m = n * M
-        text = (
-            f"✅ <b>Отлично! Решение:</b>\n\n"
-            f"Дано: n = {n} моль, M = {M} г/моль\n"
-            f"Формула: <b>m = n · M</b>\n"
-            f"m = {n} · {M} = <b>{m}</b> г.\n\n"
-            f"🎯 Ответ: масса = <b>{m} г.</b>"
-        )
-    elif prefix == "vieta":
-        b, c = map(int, data.split(":"))
-        # x^2 + bx + c = 0
-        # x1 + x2 = -b, x1*x2 = c
-        text = (
-            f"✅ <b>Отлично! Решение по теореме Виета:</b>\n\n"
-            f"Уравнение: <b>x² {b:+}x {c:+} = 0</b>\n"
-            f"Сумма корней: x₁ + x₂ = <b>{-b}</b>\n"
-            f"Произведение: x₁ · x₂ = <b>{c}</b>\n\n"
-            f"Подбираем числа...\n"
-            f"🎯 Ответ: x₁ = <b>{-b if c==0 else ''}</b>, x₂ = <b>{c if b==0 else ''}</b> (проверь подбором)"
-        )
-    
-    await cb.message.answer(text, parse_mode="HTML")
-    await cb.answer()
-
-@dp.callback_query(F.data.startswith("solve_no:"))
-async def solve_no(cb: CallbackQuery):
-    await cb.message.answer(
-        "👌 Понятно! Тогда эту тему вы ещё не проходили. "
-        "Не переживай, скоро пройдёте на уроках! "
-        "А пока можешь спросить меня о чём-нибудь другом.",
-        parse_mode="HTML"
-    )
-    await cb.answer()
-
-# --- ПОИСК ПО ТЕКСТУ ---
+# --- УМНЫЙ ПАРСЕР ЗАДАЧ И ПОИСК ---
 @dp.message(F.text & ~F.text.startswith("/"))
 async def handle_text(msg: Message, state: FSMContext):
     if msg.from_user.id in practice_data:
         await check_practice(msg)
         return
     
-    text_lower = msg.text.strip().lower()
-    
+    text_lower = msg.text.lower()
+    nums = [float(x) for x in re.findall(r'\d+\.?\d*', text_lower)]
+
+    # 1. Физика: Скорость (v = S / t)
+    if "скорость" in text_lower and len(nums) >= 2:
+        S, t = nums[0], nums[1]
+        if t != 0:
+            v = S / t
+            await msg.answer(f"🔬 <b>Задача на скорость:</b>\nДано: S = {S}, t = {t}\n<b>v = S / t = {S} / {t} = {v:g}</b> м/с")
+            return
+
+    # 2. Физика: Плотность (ρ = m / V)
+    if "плотность" in text_lower and len(nums) >= 2:
+        m, V = nums[0], nums[1]
+        if V != 0:
+            rho = m / V
+            await msg.answer(f"🔬 <b>Задача на плотность:</b>\nДано: m = {m}, V = {V}\n<b>ρ = m / V = {m} / {V} = {rho:g}</b>")
+            return
+
+    # 3. Химия: Масса через моль (m = n * M)
+    if ("моль" in text_lower or "молярная" in text_lower) and len(nums) >= 2:
+        n, M = nums[0], nums[1]
+        m = n * M
+        await msg.answer(f"🧪 <b>Задача на массу:</b>\nДано: n = {n} моль, M = {M} г/моль\n<b>m = n · M = {n} · {M} = {m} г.</b>")
+        return
+
+    # 4. Геометрия: Прямоугольник (S = a * b)
+    if "прямоугольник" in text_lower and len(nums) >= 2:
+        a, b = nums[0], nums[1]
+        S = a * b
+        await msg.answer(f"📐 <b>Площадь прямоугольника:</b>\nДано: a = {a}, b = {b}\n<b>S = a · b = {a} · {b} = {S:g}</b>")
+        return
+
+    # 5. Геометрия: Треугольник (S = 0.5 * a * h)
+    if "треугольник" in text_lower and len(nums) >= 2:
+        a, h = nums[0], nums[1]
+        S = 0.5 * a * h
+        await msg.answer(f"📐 <b>Площадь треугольника:</b>\nДано: основание = {a}, высота = {h}\n<b>S = ½ · a · h = {S:g}</b>")
+        return
+
+    # 6. Поиск терминов
     if text_lower in MATH_TERMS:
         await msg.answer(f"📐 <b>Математика:</b>\n\n{MATH_TERMS[text_lower]}", parse_mode="HTML")
         return
-
     if text_lower in PHYSICS_TERMS:
         await msg.answer(f"🔬 <b>Физика:</b>\n\n{PHYSICS_TERMS[text_lower]}", parse_mode="HTML")
         return
-
     if text_lower in CHEMISTRY_TERMS:
         await msg.answer(f"🧪 <b>Химия:</b>\n\n{CHEMISTRY_TERMS[text_lower]}", parse_mode="HTML")
         return
-
     if text_lower in HISTORY_TERMS:
         await msg.answer(f"🏛 <b>История:</b>\n\n{HISTORY_TERMS[text_lower]}", parse_mode="HTML")
         return
 
+    # 7. Даты истории
     for keyword, year in HISTORY_KEYWORDS.items():
         if keyword in text_lower:
             await msg.answer(f"🏛 <b>{keyword.capitalize()}</b>\n\n📅 Год: <b>{year}</b>\n{HISTORY_DATES.get(year, '')}", parse_mode="HTML")
             return
-
     match = re.search(r'\b(\d{4})\b', msg.text)
     if match and match.group(1) in HISTORY_DATES:
         year = match.group(1)
         await msg.answer(f"🏛 <b>Событие {year} года:</b>\n\n{HISTORY_DATES[year]}", parse_mode="HTML")
         return
 
+    # 8. Решение уравнений
     await process_task(msg, state, msg.text)
 
 async def process_task(msg: Message, state: FSMContext, text: str):
@@ -337,17 +251,17 @@ async def process_task(msg: Message, state: FSMContext, text: str):
     if ";" in text:
         eqs = parse_system(text)
         if eqs is None:
-            await msg.answer("🤔 Не понял систему. Формат:\n<code>x+y=5; x-y=1</code>", parse_mode="HTML")
+            await msg.answer("🤔 Не понял систему.", parse_mode="HTML")
             return
         user_tasks[msg.from_user.id] = text
         methods = ["system_subst", "system_add"]
         if user_grade >= 9: methods.append("system_graphic")
         methods = [m for m in methods if available_methods(m, user_grade)]
-        await msg.answer(f"✅ Система уравнений:\n<code>{text}</code>\n\nВыбери способ 👇", parse_mode="HTML", reply_markup=methods_kb(methods, user_grade))
+        await msg.answer(f"✅ Система:\n<code>{text}</code>", parse_mode="HTML", reply_markup=methods_kb(methods, user_grade))
         return
     eq = parse_equation(text)
     if eq is None:
-        await msg.answer("🤔 Не понял. Напиши уравнение, год, событие или термин.", parse_mode="HTML")
+        await msg.answer("🤔 Не понял. Напиши уравнение, год, событие или задачу с числами (например: <i>скорость 100 и 10</i>).", parse_mode="HTML")
         return
     if is_fraction(eq):
         steps, answer = solve_fraction(eq)
@@ -361,7 +275,7 @@ async def process_task(msg: Message, state: FSMContext, text: str):
         methods = ["quadratic_disc", "quadratic_vieta", "quadratic_factor"]
         if user_grade >= 9: methods.append("quadratic_square")
         methods = [m for m in methods if available_methods(m, user_grade)]
-        await msg.answer(f"✅ Распознано: <code>{eq}</code>\nТема: <b>Квадратное уравнение</b>\n\nВыбери способ 👇", parse_mode="HTML", reply_markup=methods_kb(methods, user_grade))
+        await msg.answer(f"✅ Распознано: <code>{eq}</code>\n\nВыбери способ 👇", parse_mode="HTML", reply_markup=methods_kb(methods, user_grade))
     elif eq_type == "linear":
         steps, answer = solve_linear(eq)
         user_solutions[msg.from_user.id] = {"steps": steps, "index": 0, "answer": answer, "method": "linear", "task": text}
@@ -375,17 +289,17 @@ async def choose_method(cb: CallbackQuery):
     method = cb.data.split(":")[1]
     task_text = user_tasks.get(cb.from_user.id)
     if not task_text:
-        await cb.answer("Ошибка: пришли задачу заново", show_alert=True)
+        await cb.answer("Ошибка", show_alert=True)
         return
     if ";" in task_text:
         steps, answer = solve_system(parse_system(task_text), method)
     else:
         steps, answer = dispatch_method(method, parse_equation(task_text))
     if steps is None:
-        await cb.answer("Этот способ не применим", show_alert=True)
+        await cb.answer("Не применим", show_alert=True)
         return
     user_solutions[cb.from_user.id] = {"steps": steps, "index": 0, "answer": answer, "method": method, "task": task_text}
-    await cb.message.answer("📝 Решение по шагам:")
+    await cb.message.answer("📝 Решение:")
     await send_step(cb.message, cb.from_user.id)
     await cb.answer()
 
@@ -418,7 +332,7 @@ async def finish_solution(target, user_id):
 @dp.callback_query(F.data == "step:next")
 async def step_next(cb: CallbackQuery):
     data = user_solutions.get(cb.from_user.id)
-    if not data: return await cb.answer("Сначала пришли задачу")
+    if not data: return await cb.answer("Сначала задачу")
     data["index"] += 1
     if data["index"] < len(data["steps"]):
         await send_step(cb.message, cb.from_user.id)
@@ -439,7 +353,7 @@ async def practice_start(msg: Message, state: FSMContext):
 async def send_practice_task(target, user_id):
     task, ans = random.choice(PRACTICE_TASKS)
     practice_data[user_id] = {"task": task, "answer": ans}
-    await target.answer(f"📝 <b>Реши сам:</b>\n<code>{task}</code>\n\nНапиши ответ (например: <code>3, 4</code>)", parse_mode="HTML", reply_markup=practice_kb())
+    await target.answer(f"📝 <b>Реши сам:</b>\n<code>{task}</code>\n\nНапиши ответ:", parse_mode="HTML", reply_markup=practice_kb())
 
 @dp.callback_query(F.data == "practice:new")
 async def practice_new(cb: CallbackQuery):
@@ -450,7 +364,7 @@ async def practice_new(cb: CallbackQuery):
 async def practice_stop(cb: CallbackQuery, state: FSMContext):
     practice_data.pop(cb.from_user.id, None)
     await state.set_state(UserState.waiting_task)
-    await cb.message.answer("👌 Ок! Пришли новую задачу.", reply_markup=main_menu_kb())
+    await cb.message.answer("👌 Ок!", reply_markup=main_menu_kb())
     await cb.answer()
 
 async def check_practice(msg: Message):
@@ -458,7 +372,7 @@ async def check_practice(msg: Message):
     data = practice_data.get(user_id)
     if not data: return
     if check_answer(data["task"], msg.text):
-        await msg.answer(f"✅ Верно! Ответ: <code>{data['answer']}</code>", parse_mode="HTML", reply_markup=practice_kb())
+        await msg.answer(f"✅ Верно!", parse_mode="HTML", reply_markup=practice_kb())
         practice_data.pop(user_id, None)
     else:
         await msg.answer("❌ Не совсем. Попробуй ещё раз.", reply_markup=practice_kb())
