@@ -58,33 +58,21 @@ async def history_cmd(msg: Message):
     if not rows:
         await msg.answer("📭 История пуста.")
         return
-    
     text = "📜 <b>Твоя история решений</b>\n\n"
     for i, (task, answer, method, ts) in enumerate(rows, 1):
-        m_name = METHOD_NAMES.get(method, method)
         try:
             dt = datetime.strptime(ts.split('.')[0], "%Y-%m-%d %H:%M:%S")
             date_str = dt.strftime("%d.%m.%Y в %H:%M")
         except Exception:
             date_str = "Дата неизвестна"
-
-        text += (
-            f"🗓 <b>{date_str}</b>\n"
-            f"<code>{task}</code>\n"
-            f"→ Ответ: <b>{answer}</b>\n"
-            f"<i>({m_name})</i>\n\n"
-        )
+        text += f"🗓 <b>{date_str}</b>\n<code>{task}</code>\n→ {answer}\n\n"
     await msg.answer(text, parse_mode="HTML")
 
 @dp.message(F.text.in_({"7 класс", "8 класс", "9 класс"}))
 async def set_user_class(msg: Message, state: FSMContext):
     grade = int(msg.text[0])
     await set_grade(msg.from_user.id, grade)
-    await msg.answer(
-        f"✅ Класс: {msg.text}\n\n"
-        "Пришли задачу или напиши год/событие:",
-        parse_mode="HTML",
-    )
+    await msg.answer(f"✅ Класс: {msg.text}\n\nПришли задачу или год:", parse_mode="HTML")
     await state.set_state(UserState.waiting_task)
 
 @dp.message(F.text & ~F.text.startswith("/"))
@@ -96,18 +84,7 @@ async def handle_text(msg: Message, state: FSMContext):
     text = msg.text.strip()
     text_lower = text.lower()
     
-    # 1. Поиск по 4 цифрам (год)
-    match = re.search(r'\b(\d{4})\b', text)
-    if match:
-        year = match.group(1)
-        if year in HISTORY_DATES:
-            await msg.answer(
-                f"🏛 <b>Событие {year} года:</b>\n\n{HISTORY_DATES[year]}", 
-                parse_mode="HTML"
-            )
-            return
-
-    # 2. Поиск по названию события (например, "Крещение Руси")
+    # 1. Поиск по названию события
     for keyword, year in HISTORY_KEYWORDS.items():
         if keyword in text_lower:
             await msg.answer(
@@ -118,7 +95,15 @@ async def handle_text(msg: Message, state: FSMContext):
             )
             return
 
-    # 3. Если это не история — отправляем в математику
+    # 2. Поиск по 4 цифрам (год)
+    match = re.search(r'\b(\d{4})\b', text)
+    if match:
+        year = match.group(1)
+        if year in HISTORY_DATES:
+            await msg.answer(f"🏛 <b>Событие {year} года:</b>\n\n{HISTORY_DATES[year]}", parse_mode="HTML")
+            return
+
+    # 3. Математика
     await process_task(msg, state, msg.text)
 
 async def process_task(msg: Message, state: FSMContext, text: str):
@@ -271,10 +256,7 @@ async def show_term(cb: CallbackQuery):
     if not term:
         await cb.answer("Нет термина")
         return
-    await cb.message.answer(
-        f"<b>{term['title']}</b>\n\n{term['body']}",
-        parse_mode="HTML",
-    )
+    await cb.message.answer(f"<b>{term['title']}</b>\n\n{term['body']}", parse_mode="HTML")
     await cb.answer()
 
 @dp.message(Command("practice"))
@@ -309,11 +291,7 @@ async def check_practice(msg: Message):
     if not data:
         return
     if check_answer(data["task"], msg.text):
-        await msg.answer(
-            f"✅ Верно! Ответ: <code>{data['answer']}</code>",
-            parse_mode="HTML",
-            reply_markup=practice_kb(),
-        )
+        await msg.answer(f"✅ Верно! Ответ: <code>{data['answer']}</code>", parse_mode="HTML", reply_markup=practice_kb())
         practice_data.pop(user_id, None)
     else:
         await msg.answer("❌ Не совсем. Попробуй ещё раз.", reply_markup=practice_kb())
