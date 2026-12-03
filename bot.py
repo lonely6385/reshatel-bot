@@ -80,7 +80,7 @@ async def set_user_class(msg: Message, state: FSMContext):
     )
     await state.set_state(UserState.waiting_task)
 
-# --- ОБРАБОТКА ГЛАВНОГО МЕНЮ ---
+# --- ГЛАВНОЕ МЕНЮ ---
 @dp.message(F.text == "📚 Сборник дат")
 async def show_history_menu(msg: Message):
     await msg.answer("Выбери раздел истории:", reply_markup=history_menu_kb())
@@ -98,28 +98,45 @@ async def change_class_btn(msg: Message, state: FSMContext):
     await msg.answer("Выбери класс:", reply_markup=class_kb())
     await state.set_state(UserState.waiting_task)
 
-# --- ОБРАБОТКА КНОПОК СБОРНИКА ---
+# --- СБОРНИК ДАТ (АВТОМАТИЧЕСКИЙ ВЫВОД ВСЕХ ДАТ) ---
 @dp.callback_query(F.data.startswith("hist_cat:"))
 async def show_history_category(cb: CallbackQuery):
     category = cb.data.split(":")[1]
     text = ""
-    if category == "ancient":
-        text = "🏺 <b>Древний мир:</b>\n"
-        years = ["3000", "776", "753", "490", "334", "44", "476"]
-    elif category == "middle":
-        text = "🏰 <b>Средние века:</b>\n"
-        years = ["1066", "1099", "1215", "1240", "1242", "1380", "1453", "1492"]
-    else:
-        text = "👑 <b>Россия и Мир (7-8 класс):</b>\n"
-        years = ["1547", "1552", "1613", "1649", "1700", "1709", "1721", "1762", "1789"]
     
-    for y in years:
-        if y in HISTORY_DATES:
+    # Сортируем все годы из базы по возрастанию
+    all_years = sorted([int(y) for y in HISTORY_DATES.keys()])
+    
+    if category == "ancient":
+        text = "🏺 <b>Сборник дат: Древний мир</b>\n\n"
+        # Берем всё до 476 года (включительно)
+        years = [str(y) for y in all_years if y <= 476]
+    elif category == "middle":
+        text = "🏰 <b>Сборник дат: Средние века</b>\n\n"
+        # Берем с 477 по 1499 год
+        years = [str(y) for y in all_years if 477 <= y <= 1499]
+    else:
+        text = "👑 <b>Сборник дат: Новое время и Россия</b>\n\n"
+        # Берем всё с 1500 года
+        years = [str(y) for y in all_years if y >= 1500]
+    
+    if not years:
+        text += "<i>В этой категории пока нет дат.</i>"
+    else:
+        for y in years:
             text += f"📅 <b>{y}</b> — {HISTORY_DATES[y]}\n"
     
-    await cb.message.answer(text, parse_mode="HTML")
+    # Телеграм имеет лимит 4096 символов на сообщение, разбиваем, если длинно
+    if len(text) > 4000:
+        chunks = [text[i:i+4000] for i in range(0, len(text), 4000)]
+        for chunk in chunks:
+            await cb.message.answer(chunk, parse_mode="HTML")
+    else:
+        await cb.message.answer(text, parse_mode="HTML")
+        
     await cb.answer()
 
+# --- СБОРНИК ФОРМУЛ ---
 @dp.callback_query(F.data.startswith("form:"))
 async def show_formula(cb: CallbackQuery):
     topic = cb.data.split(":")[1]
