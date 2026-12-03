@@ -77,13 +77,15 @@ def solve_quadratic_discriminant(eq):
     ]
     if D > 0:
         sq = sqrt(D)
-        r1 = (-b + sq) / (2 * a)
-        r2 = (-b - sq) / (2 * a)
+        # Здесь r1 - это корень с МИНУСОМ, а r2 - с ПЛЮСОМ (как ты просил)
+        r1 = (-b - sq) / (2 * a)
+        r2 = (-b + sq) / (2 * a)
+        
         steps.append(("ШАГ 3 · Формула корней",
                       "D > 0 → два корня\nx₁,₂ = (−b ± √D) / 2a"))
         steps.append(("ШАГ 4 · Подстановка",
-                      f"x₁ = ({-b} + √{D}) / {2*a} = {r1}\n"
-                      f"x₂ = ({-b} − √{D}) / {2*a} = {r2}"))
+                      f"x₁ = ({-b} − √{D}) / {2*a} = {r1}\n"
+                      f"x₂ = ({-b} + √{D}) / {2*a} = {r2}"))
         answer = f"x₁ = {r1},  x₂ = {r2}"
     elif D == 0:
         r = Rational(-b, 2 * a)
