@@ -33,12 +33,14 @@ from solver import (
     solve_quadratic_factor, solve_quadratic_square,
     solve_linear, solve_fraction, solve_system, check_answer,
 )
+from history_router import history_router
 
 if not BOT_TOKEN:
     raise RuntimeError("Не задан BOT_TOKEN в переменных окружения Render")
 
 bot = Bot(token=BOT_TOKEN, default=DefaultBotProperties(parse_mode=ParseMode.HTML))
 dp = Dispatcher()
+dp.include_router(history_router)
 
 
 class UserState(StatesGroup):
@@ -239,22 +241,22 @@ def solve_word_problem(text):
     if len(n) < 2:
         return None
 
-    # Физика: движение. Поддерживает формулировки с известными расстоянием и временем.
+    # Физика: движение.
     if any(w in t for w in ("скорост", "путь", "расстояни")) and any(w in t for w in ("врем", "час", "минут", "секунд")):
-        if len(n) >= 2:
-            s, tm = n[0], n[1]
-            if tm == 0: return "Время не может быть равно нулю. Проверь условие."
-            v = s / tm
-            return ("🔬 <b>Разберём задачу на движение.</b>\n"
-                    f"<b>Дано:</b> путь S = {pretty(s)}, время t = {pretty(tm)}.\n"
-                    "<b>1. Что найти?</b> Скорость.\n<b>2. Формула:</b> v = S / t.\n"
-                    f"<b>3. Подставляем:</b> v = {pretty(s)} / {pretty(tm)} = <b>{pretty(v)}</b>.\n"
-                    "<b>Ответ:</b> скорость равна полученному значению (единицы — единицы пути за единицу времени).")
+        s, tm = n[0], n[1]
+        if tm == 0:
+            return "Время не может быть равно нулю. Проверь условие."
+        v = s / tm
+        return ("🔬 <b>Разберём задачу на движение.</b>\n"
+                f"<b>Дано:</b> путь S = {pretty(s)}, время t = {pretty(tm)}.\n"
+                "<b>1. Что найти?</b> Скорость.\n<b>2. Формула:</b> v = S / t.\n"
+                f"<b>3. Подставляем:</b> v = {pretty(s)} / {pretty(tm)} = <b>{pretty(v)}</b>.\n"
+                "<b>Ответ:</b> скорость равна полученному значению (единицы — единицы пути за единицу времени).")
 
-    # Плотность.
     if "плотност" in t and len(n) >= 2:
         m, volume = n[0], n[1]
-        if volume == 0: return "Объём не может быть равен нулю. Проверь условие."
+        if volume == 0:
+            return "Объём не может быть равен нулю. Проверь условие."
         value = m / volume
         return ("🔬 <b>Разберём задачу на плотность.</b>\n"
                 f"<b>Дано:</b> масса m = {pretty(m)}, объём V = {pretty(volume)}.\n"
@@ -262,7 +264,6 @@ def solve_word_problem(text):
                 f"<b>2. Подстановка:</b> ρ = {pretty(m)} / {pretty(volume)} = <b>{pretty(value)}</b>.\n"
                 "<b>Ответ:</b> плотность равна полученному значению. Не забудь согласовать единицы измерения.")
 
-    # Сила тяжести.
     if "сил" in t and ("тяжест" in t or "g =" in t or "ускорение свободного" in t):
         m = n[0]
         g = n[1] if len(n) > 1 else 9.8
@@ -272,20 +273,20 @@ def solve_word_problem(text):
                 "<b>Формула:</b> F = m · g.\n"
                 f"<b>Подстановка:</b> F = {pretty(m)} · {pretty(g)} = <b>{pretty(value)} Н</b>.\n<b>Ответ:</b> {pretty(value)} Н.")
 
-    # Давление.
     if "давлен" in t and len(n) >= 2:
         force, area = n[0], n[1]
-        if area == 0: return "Площадь не может быть равна нулю. Проверь условие."
+        if area == 0:
+            return "Площадь не может быть равна нулю. Проверь условие."
         value = force / area
         return ("🔬 <b>Задача на давление.</b>\n"
                 f"<b>Дано:</b> сила F = {pretty(force)} Н, площадь S = {pretty(area)} м².\n"
                 "<b>Формула:</b> p = F / S.\n"
                 f"<b>Решение:</b> p = {pretty(force)} / {pretty(area)} = <b>{pretty(value)} Па</b>.\n<b>Ответ:</b> {pretty(value)} Па.")
 
-    # Механическая работа и мощность.
     if "мощност" in t and len(n) >= 2:
         work, tm = n[0], n[1]
-        if tm == 0: return "Время не может быть равно нулю."
+        if tm == 0:
+            return "Время не может быть равно нулю."
         value = work / tm
         return f"🔬 <b>Мощность</b>\nФормула: N = A / t.\nN = {pretty(work)} / {pretty(tm)} = <b>{pretty(value)} Вт</b>.\nОтвет: {pretty(value)} Вт."
     if ("работ" in t or "перемещ" in t) and "сил" in t and len(n) >= 2:
@@ -293,7 +294,6 @@ def solve_word_problem(text):
         value = force * distance
         return f"🔬 <b>Механическая работа</b>\nФормула: A = F · S.\nA = {pretty(force)} · {pretty(distance)} = <b>{pretty(value)} Дж</b>.\nОтвет: {pretty(value)} Дж."
 
-    # Геометрия.
     if "периметр" in t and "прямоугольник" in t and len(n) >= 2:
         a, b = n[0], n[1]
         return f"📐 <b>Периметр прямоугольника</b>\nФормула: P = 2(a+b).\nP = 2({pretty(a)}+{pretty(b)}) = <b>{pretty(2*(a+b))}</b>."
@@ -304,12 +304,12 @@ def solve_word_problem(text):
         a, h = n[0], n[1]
         return f"📐 <b>Площадь треугольника</b>\nФормула: S = a · h / 2.\nS = {pretty(a)} · {pretty(h)} / 2 = <b>{pretty(a*h/2)}</b>.\nОтвет: {pretty(a*h/2)} квадратных единиц."
 
-    # Химия: количество вещества, масса, молярная масса.
     if "моль" in t or "количеств" in t or "молярн" in t:
         if len(n) >= 2:
             a, b = n[0], n[1]
             if "найти количество" in t or "сколько моль" in t:
-                if b == 0: return "Молярная масса не может быть нулевой."
+                if b == 0:
+                    return "Молярная масса не может быть нулевой."
                 val = a / b
                 return f"🧪 <b>Количество вещества</b>\nФормула: n = m / M.\nn = {pretty(a)} / {pretty(b)} = <b>{pretty(val)} моль</b>."
             val = a * b
@@ -318,12 +318,10 @@ def solve_word_problem(text):
                     "<b>Формула:</b> m = n · M.\n"
                     f"<b>Решение:</b> m = {pretty(a)} · {pretty(b)} = <b>{pretty(val)} г</b>.\n<b>Ответ:</b> {pretty(val)} г.")
 
-    # Проценты: найти процент от числа.
     if ("процент" in t or "%" in t) and len(n) >= 2:
         number, percent = n[0], n[1]
         val = number * percent / 100
         return f"📘 <b>Найдём процент от числа.</b>\nЧтобы найти {pretty(percent)}% от {pretty(number)}, умножаем число на процент и делим на 100.\n{pretty(number)} · {pretty(percent)} / 100 = <b>{pretty(val)}</b>.\nОтвет: {pretty(val)}."
-
     return None
 
 
@@ -336,8 +334,6 @@ async def handle_text(msg: Message, state: FSMContext):
 
     text = msg.text.strip()
     low = text.lower().replace("ё", "е")
-
-    # Сначала проверяем текстовые задачи, затем словарь тем и уравнения.
     word_answer = solve_word_problem(text)
     if word_answer:
         await msg.answer(word_answer)
@@ -352,7 +348,6 @@ async def handle_text(msg: Message, state: FSMContext):
         if low in dictionary:
             await send_long(msg, f"{icon} <b>{label}: мини-урок</b>\n\n{dictionary[low]}")
             return
-        # Ищем фразу темы внутри вопроса, например «объясни закон Ома».
         matched = next((key for key in dictionary if key in low and len(key) > 3), None)
         if matched:
             await send_long(msg, f"{icon} <b>{label}: мини-урок</b>\n\n{dictionary[matched]}")
@@ -367,7 +362,6 @@ async def handle_text(msg: Message, state: FSMContext):
         year = year_match.group(1)
         await msg.answer(f"🏛 <b>Событие {year} года:</b>\n\n{HISTORY_DATES[year]}")
         return
-
     await process_task(msg, state, text)
 
 
