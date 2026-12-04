@@ -1,5 +1,6 @@
 from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton, ReplyKeyboardMarkup, KeyboardButton
 from config import METHOD_NAMES, mark_emoji
+from history_data import CHAPTERS, PARAGRAPHS
 
 
 def class_kb():
@@ -49,12 +50,43 @@ def physics_menu_kb():
 
 def history_menu_kb():
     return InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="📚 История России — 8 класс", callback_data="hist8:chapters")],
         [InlineKeyboardButton(text="Термины и понятия", callback_data="hist:terms")],
         [InlineKeyboardButton(text="🏺 Древний мир", callback_data="hist_cat:ancient")],
         [InlineKeyboardButton(text="🏰 Средние века", callback_data="hist_cat:middle")],
         [InlineKeyboardButton(text="🧭 Раннее Новое время", callback_data="hist_cat:early_modern")],
         [InlineKeyboardButton(text="🏭 Новое время", callback_data="hist_cat:modern")],
         [InlineKeyboardButton(text="🚀 Новейшее время (XX–XXI век)", callback_data="hist_cat:contemporary")],
+    ])
+
+
+def history_chapters_kb():
+    rows = [
+        [InlineKeyboardButton(text=chapter["title"], callback_data=f"hist8:chapter:{key}")]
+        for key, chapter in CHAPTERS.items()
+    ]
+    rows.append([InlineKeyboardButton(text="⬅️ Назад к истории", callback_data="hist8:back")])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def history_paragraphs_kb(chapter_id: str):
+    chapter = CHAPTERS.get(chapter_id)
+    if not chapter:
+        return history_chapters_kb()
+    rows = []
+    for pid in chapter["paragraphs"]:
+        item = PARAGRAPHS[pid]
+        rows.append([InlineKeyboardButton(
+            text=f'{item["number"]} — {item["title"]}',
+            callback_data=f"hist8:paragraph:{pid}",
+        )])
+    rows.append([InlineKeyboardButton(text="⬅️ К главам", callback_data="hist8:chapters")])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def history_paragraph_nav_kb():
+    return InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="📚 К главам", callback_data="hist8:chapters")]
     ])
 
 
