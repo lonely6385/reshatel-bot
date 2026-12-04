@@ -20,7 +20,7 @@ from texts import (
     HISTORY_TERMS, ALGEBRA_TERMS, GEOMETRY_TERMS,
     PHYSICS_MECH, PHYSICS_HEAT, PHYSICS_ELEC, PHYSICS_OPTICS,
     CHEMISTRY_BASICS, CHEMISTRY_FORMULAS, CHEMISTRY_REACTIONS,
-    MATH_TERMS, PHYSICS_TERMS, CHEMISTRY_TERMS, HISTORY_CATEGORIES,
+    MATH_TERMS, PHYSICS_TERMS, CHEMISTRY_TERMS, HISTORY_CATEGORIES, HISTORY_PERIOD_RANGES,
 )
 from keyboards import (
     class_kb, main_menu_kb, algebra_menu_kb, geometry_menu_kb,
@@ -90,29 +90,7 @@ async def show_physics_menu(msg: Message):
 
 @dp.message(F.text == "🏛 История")
 async def show_history_menu(msg: Message):
-    """Показывает полный список дат из HISTORY_DATES, затем меню разделов."""
-    await msg.answer("🏛 <b>ИСТОРИЯ — ВСЕ ДАТЫ И СОБЫТИЯ</b>\n\n"
-                     "Хронологический справочник из учебной базы:")
-
-    def year_sort(item):
-        year = str(item[0]).strip()
-        match = re.search(r"-?\d+", year)
-        return int(match.group()) if match else 0
-
-    if HISTORY_DATES:
-        timeline = sorted(HISTORY_DATES.items(), key=year_sort)
-        lines = [
-            f"📅 <b>{year} год</b>\n{event}"
-            for year, event in timeline
-        ]
-        await send_long(msg, "\n\n".join(lines))
-    else:
-        await msg.answer("В историческом справочнике пока нет дат.")
-
-    await msg.answer(
-        "\nВыбери период или раздел для дальнейшего изучения:",
-        reply_markup=history_menu_kb(),
-    )
+    await msg.answer("🏛 <b>История — выбери период или термины.</b>", reply_markup=history_menu_kb())
 
 
 @dp.message(F.text == "🧪 Химия")
@@ -221,7 +199,26 @@ async def show_history_terms(cb: CallbackQuery):
 async def show_history_category(cb: CallbackQuery):
     category = cb.data.split(":", 1)[1]
     title, body = HISTORY_CATEGORIES.get(category, ("🏛 История", "Выбери другой раздел."))
-    await send_long(cb.message, f"{title}\n\n{body}")
+    period = HISTORY_PERIOD_RANGES.get(category)
+    if period:
+        low, high = period
+        events = []
+        for year, description in HISTORY_DATES.items():
+            try:
+                numeric_year = int(year)
+            except (TypeError, ValueError):
+                continue
+            if low <= numeric_year <= high:
+                events.append((numeric_year, description))
+        events.sort(key=lambda item: item[0])
+        date_text = "\n\n".join(
+            f"📅 <b>{year} год</b>\n{description}"
+            for year, description in events
+        )
+        full_text = f"{title}\n\n{body}\n\n<b>Хронология событий:</b>\n\n{date_text}"
+    else:
+        full_text = f"{title}\n\n{body}"
+    await send_long(cb.message, full_text)
     await cb.answer()
 
 
