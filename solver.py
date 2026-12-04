@@ -1,4 +1,4 @@
-""Разбор и решение школьных уравнений с помощью SymPy."""
+"""Разбор и решение школьных уравнений с помощью SymPy."""
 import re
 from sympy import (
     symbols, solve, Eq, sqrt, Rational, denom, together, factor,
@@ -14,22 +14,18 @@ _ALLOWED_EQUATION = re.compile(r"^[0-9xyXY+\-*/().^=\s]+$")
 
 
 def format_sympy(value):
-    """Показывает дроби и корни в удобном школьном виде."""
+    """Выводит точные значения: обычные дроби и математические корни."""
     value = simplify(value)
-    replacements = {
-        "1/2": "½", "-1/2": "-½", "1/3": "⅓", "-1/3": "-⅓",
-        "2/3": "⅔", "-2/3": "-⅔", "1/4": "¼", "-1/4": "-¼",
-        "3/4": "¾", "-3/4": "-¾", "1/5": "⅕", "2/5": "⅖",
-        "3/5": "⅗", "4/5": "⅘", "1/8": "⅛", "3/8": "⅜",
-        "5/8": "⅝", "7/8": "⅞",
-    }
     result = str(value)
-    if result in replacements:
-        return replacements[result]
-    # SymPy печатает sqrt(2); для школьной записи используем √2.
+    # Обычная дробная запись: 1/2, -3/4 и т. п., без символов ½, ¾.
     result = re.sub(r"sqrt\(([^()]+)\)", r"√(\1)", result)
     result = result.replace("*", "·")
     return result
+
+
+def format_answer_value(value):
+    """Итоговый ответ остаётся точным: дроби и корни не округляются."""
+    return format_sympy(value)
 
 
 def _parse_expression(source):
@@ -120,11 +116,11 @@ def solve_quadratic_discriminant(eq):
             ("ШАГ 3 · Формула корней", "D > 0 → два действительных корня\nx₁,₂ = (−b ± √D) / 2a"),
             ("ШАГ 4 · Подстановка", f"x₁ = {format_sympy(r1)}\nx₂ = {format_sympy(r2)}"),
         ])
-        answer = f"x₁ = {format_sympy(r1)},  x₂ = {format_sympy(r2)}"
+        answer = f"x₁ = {format_answer_value(r1)},  x₂ = {format_answer_value(r2)}"
     elif D.is_zero:
         root = simplify(-b / (2*a))
         steps.append(("ШАГ 3 · Один корень", f"D = 0 → x = −b / 2a = {format_sympy(root)}"))
-        answer = f"x = {format_sympy(root)}"
+        answer = f"x = {format_answer_value(root)}"
     elif D.is_negative:
         steps.append(("ШАГ 3 · Действительных корней нет", "D < 0 → действительных корней нет."))
         answer = "Действительных корней нет (D < 0)"
@@ -145,7 +141,7 @@ def solve_quadratic_vieta(eq):
         ("ШАГ 2 · Сумма и произведение", f"x₁ + x₂ = {-b}\nx₁ · x₂ = {c}"),
         ("ШАГ 3 · Подбор корней", "Подбираем два числа с указанной суммой и произведением.\n" + "; ".join(format_sympy(r) for r in roots)),
     ]
-    answer = ",  ".join(f"x{idx+1} = {format_sympy(root)}" for idx, root in enumerate(roots))
+    answer = ",  ".join(f"x{idx+1} = {format_answer_value(root)}" for idx, root in enumerate(roots))
     return steps, answer
 
 
@@ -161,7 +157,7 @@ def solve_quadratic_factor(eq):
         ("ШАГ 2 · Раскладываем на множители", f"{factored} = 0"),
         ("ШАГ 3 · Приравниваем множители к нулю", "Произведение равно нулю, если хотя бы один множитель равен нулю."),
     ]
-    answer = ",  ".join(f"x = {format_sympy(root)}" for root in roots) or "Действительных корней нет"
+    answer = ",  ".join(f"x = {format_answer_value(root)}" for root in roots) or "Действительных корней нет"
     return steps, answer
 
 
@@ -177,7 +173,7 @@ def solve_quadratic_square(eq):
         ("ШАГ 2 · Выделяем полный квадрат", f"(x + ({format_sympy(half_b)}))² − ({format_sympy(half_b)})² + ({c}) = 0"),
         ("ШАГ 3 · Переносим", f"(x + ({format_sympy(half_b)}))² = {format_sympy(right)}"),
     ]
-    answer = ",  ".join(f"x = {format_sympy(root)}" for root in roots) or "Действительных корней нет"
+    answer = ",  ".join(f"x = {format_answer_value(root)}" for root in roots) or "Действительных корней нет"
     return steps, answer
 
 
