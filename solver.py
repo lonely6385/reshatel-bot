@@ -1,4 +1,4 @@
-"""Разбор и решение школьных уравнений с помощью SymPy."""
+""Разбор и решение школьных уравнений с помощью SymPy."""
 import re
 from sympy import (
     symbols, solve, Eq, sqrt, Rational, denom, together, factor,
@@ -14,7 +14,7 @@ _ALLOWED_EQUATION = re.compile(r"^[0-9xyXY+\-*/().^=\s]+$")
 
 
 def format_sympy(value):
-    """Возвращает понятное текстовое представление результата."""
+    """Показывает дроби и корни в удобном школьном виде."""
     value = simplify(value)
     replacements = {
         "1/2": "½", "-1/2": "-½", "1/3": "⅓", "-1/3": "-⅓",
@@ -23,7 +23,13 @@ def format_sympy(value):
         "3/5": "⅗", "4/5": "⅘", "1/8": "⅛", "3/8": "⅜",
         "5/8": "⅝", "7/8": "⅞",
     }
-    return replacements.get(str(value), str(value))
+    result = str(value)
+    if result in replacements:
+        return replacements[result]
+    # SymPy печатает sqrt(2); для школьной записи используем √2.
+    result = re.sub(r"sqrt\(([^()]+)\)", r"√(\1)", result)
+    result = result.replace("*", "·")
+    return result
 
 
 def _parse_expression(source):
