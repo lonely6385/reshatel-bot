@@ -52,8 +52,9 @@ def history_menu_kb():
         [InlineKeyboardButton(text="Термины и понятия", callback_data="hist:terms")],
         [InlineKeyboardButton(text="🏺 Древний мир", callback_data="hist_cat:ancient")],
         [InlineKeyboardButton(text="🏰 Средние века", callback_data="hist_cat:middle")],
-        [InlineKeyboardButton(text="👑 Россия и Мир (XVI–XIX)", callback_data="hist_cat:modern")],
-        [InlineKeyboardButton(text="🚀 XX–XXI век", callback_data="hist_cat:contemporary")],
+        [InlineKeyboardButton(text="🧭 Раннее Новое время", callback_data="hist_cat:early_modern")],
+        [InlineKeyboardButton(text="🏭 Новое время", callback_data="hist_cat:modern")],
+        [InlineKeyboardButton(text="🚀 Новейшее время (XX–XXI век)", callback_data="hist_cat:contemporary")],
     ])
 
 
