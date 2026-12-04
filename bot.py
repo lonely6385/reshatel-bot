@@ -2,12 +2,9 @@ import asyncio
 import os
 import random
 import re
-from html import escape
+from fractions import Fraction
 
 from aiohttp import web
-from dotenv import load_dotenv
-
-load_dotenv()
 from aiogram import Bot, Dispatcher, F
 from aiogram.types import Message, CallbackQuery
 from aiogram.filters import Command, CommandStart
@@ -17,7 +14,7 @@ from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
 
 from config import BOT_TOKEN, available_methods
-from database import init_db, get_grade, set_grade, save_history, get_history
+from database import init_db, get_grade, set_grade, save_history
 from texts import (
     WELCOME, HELP, TERMS, PRACTICE_TASKS, HISTORY_DATES, HISTORY_KEYWORDS,
     HISTORY_TERMS, ALGEBRA_TERMS, GEOMETRY_TERMS,
@@ -68,23 +65,6 @@ async def help_cmd(msg: Message):
     await msg.answer(HELP)
 
 
-@dp.message(Command("history"))
-async def history_cmd(msg: Message):
-    records = await get_history(msg.from_user.id, limit=10)
-    if not records:
-        await msg.answer("📚 История решений пока пуста. Реши первое уравнение — и оно появится здесь.")
-        return
-    lines = ["📚 <b>Последние решения:</b>"]
-    for task, answer, method, created_at in records:
-        lines.append(
-            f"\n<b>{escape(str(created_at))}</b>\n"
-            f"Задача: <code>{escape(str(task))}</code>\n"
-            f"Ответ: <code>{escape(str(answer))}</code>\n"
-            f"Метод: {escape(str(method))}"
-        )
-    await send_long(msg, "\n".join(lines))
-
-
 @dp.message(F.text.in_({"7 класс", "8 класс", "9 класс"}))
 async def set_user_class(msg: Message, state: FSMContext):
     grade = int(msg.text[0])
@@ -110,7 +90,29 @@ async def show_physics_menu(msg: Message):
 
 @dp.message(F.text == "🏛 История")
 async def show_history_menu(msg: Message):
-    await msg.answer("🏛 <b>История — выбери период или термины.</b>", reply_markup=history_menu_kb())
+    """Показывает полный список дат из HISTORY_DATES, затем меню разделов."""
+    await msg.answer("🏛 <b>ИСТОРИЯ — ВСЕ ДАТЫ И СОБЫТИЯ</b>\n\n"
+                     "Хронологический справочник из учебной базы:")
+
+    def year_sort(item):
+        year = str(item[0]).strip()
+        match = re.search(r"-?\d+", year)
+        return int(match.group()) if match else 0
+
+    if HISTORY_DATES:
+        timeline = sorted(HISTORY_DATES.items(), key=year_sort)
+        lines = [
+            f"📅 <b>{year} год</b>\n{event}"
+            for year, event in timeline
+        ]
+        await send_long(msg, "\n\n".join(lines))
+    else:
+        await msg.answer("В историческом справочнике пока нет дат.")
+
+    await msg.answer(
+        "\nВыбери период или раздел для дальнейшего изучения:",
+        reply_markup=history_menu_kb(),
+    )
 
 
 @dp.message(F.text == "🧪 Химия")
@@ -381,7 +383,7 @@ async def process_task(msg: Message, state: FSMContext, text: str):
             return
         user_tasks[msg.from_user.id] = text
         methods = [m for m in ["system_subst", "system_add"] if available_methods(m, user_grade)]
-        await msg.answer(f"✅ <b>Система распознана:</b>\n<code>{escape(text)}</code>\nВыбери способ решения:", reply_markup=methods_kb(methods, user_grade))
+        await msg.answer(f"✅ <b>Система распознана:</b>\n<code>{text}</code>\nВыбери способ решения:", reply_markup=methods_kb(methods, user_grade))
         return
 
     equation = parse_equation(text)
@@ -390,9 +392,6 @@ async def process_task(msg: Message, state: FSMContext, text: str):
         return
 
     if is_fraction(equation):
-        if not available_methods("fractions", user_grade):
-            await msg.answer("Дробные уравнения доступны с 8 класса. Можешь сменить класс в меню.")
-            return
         steps, answer = solve_fraction(equation)
         method = "fractions"
     else:
@@ -400,7 +399,7 @@ async def process_task(msg: Message, state: FSMContext, text: str):
         if kind == "quadratic":
             user_tasks[msg.from_user.id] = text
             methods = [m for m in ["quadratic_disc", "quadratic_vieta", "quadratic_factor", "quadratic_square"] if available_methods(m, user_grade)]
-            await msg.answer(f"✅ <b>Распознано квадратное уравнение:</b>\n<code>{escape(str(equation))}</code>\n\nВыбери способ решения:", reply_markup=methods_kb(methods, user_grade))
+            await msg.answer(f"✅ <b>Распознано квадратное уравнение:</b>\n<code>{equation}</code>\n\nВыбери способ решения:", reply_markup=methods_kb(methods, user_grade))
             return
         elif kind == "linear":
             steps, answer = solve_linear(equation)
@@ -454,7 +453,7 @@ async def send_step(target, user_id):
     if index < len(data["steps"]):
         title, body = data["steps"][index]
         is_last = index == len(data["steps"]) - 1
-        body_text = f"\n\n<code>{escape(str(body))}</code>" if body else ""
+        body_text = f"\n\n<code>{body}</code>" if body else ""
         await target.answer(f"<b>{title}</b>{body_text}", reply_markup=step_kb(is_last))
     else:
         await finish_solution(target, user_id)
@@ -464,7 +463,7 @@ async def finish_solution(target, user_id):
     data = user_solutions.get(user_id)
     if not data:
         return
-    await target.answer(f"🎯 <b>Ответ:</b> <code>{escape(str(data['answer']))}</code>")
+    await target.answer(f"🎯 <b>Ответ:</b> <code>{data['answer']}</code>")
     await save_history(user_id, data["task"], data["answer"], data["method"])
     user_solutions.pop(user_id, None)
 
@@ -521,7 +520,7 @@ async def check_practice(msg: Message):
     data = practice_data.get(user_id)
     if not data:
         return
-    if check_answer(data["task"], msg.text or ""):
+    if check_answer(data["task"], msg.text):
         await msg.answer("✅ Верно! Отличная работа.", reply_markup=practice_kb())
         practice_data.pop(user_id, None)
     else:
