@@ -34,6 +34,7 @@ from solver import (
     solve_linear, solve_fraction, solve_system, check_answer,
 )
 from history_router import history_router
+from geometry_solver import solve_geometry_text
 
 if not BOT_TOKEN:
     raise RuntimeError("Не задан BOT_TOKEN в переменных окружения Render")
@@ -334,6 +335,10 @@ async def handle_text(msg: Message, state: FSMContext):
 
     text = msg.text.strip()
     low = text.lower().replace("ё", "е")
+    geometry_answer = solve_geometry_text(text)
+    if geometry_answer:
+        await send_long(msg, geometry_answer)
+        return
     word_answer = solve_word_problem(text)
     if word_answer:
         await msg.answer(word_answer)
