@@ -1,5 +1,6 @@
 from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton, ReplyKeyboardMarkup, KeyboardButton
 from config import METHOD_NAMES, mark_emoji
+from history_data import CHAPTERS, PARAGRAPHS
 
 
 def class_kb():
@@ -26,6 +27,7 @@ def algebra_menu_kb():
         [InlineKeyboardButton(text="Степени, корни и модуль", callback_data="alg:power")],
         [InlineKeyboardButton(text="Прогрессии", callback_data="alg:progress")],
         [InlineKeyboardButton(text="Квадратные уравнения", callback_data="alg:quad")],
+        [InlineKeyboardButton(text="Дискриминант: формула и примеры", callback_data="alg:discriminant")],
     ])
 
 
@@ -86,4 +88,40 @@ def practice_kb():
     return InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="🎲 Новая задача", callback_data="practice:new")],
         [InlineKeyboardButton(text="❌ Закончить", callback_data="practice:stop")],
+    ])
+
+
+# Клавиатуры для пересказов истории России за 8 класс.
+def history_chapters_kb():
+    rows = [
+        [InlineKeyboardButton(
+            text=chapter["title"],
+            callback_data=f"hist8:chapter:{chapter_id}",
+        )]
+        for chapter_id, chapter in CHAPTERS.items()
+    ]
+    rows.append([InlineKeyboardButton(text="⬅️ Назад к истории", callback_data="hist8:back")])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def history_paragraphs_kb(chapter_id: str):
+    chapter = CHAPTERS.get(chapter_id)
+    if not chapter:
+        return history_chapters_kb()
+
+    rows = []
+    for paragraph_id in chapter.get("paragraphs", []):
+        item = PARAGRAPHS.get(paragraph_id)
+        if item:
+            rows.append([InlineKeyboardButton(
+                text=f'{item["number"]} — {item["title"]}',
+                callback_data=f"hist8:paragraph:{paragraph_id}",
+            )])
+    rows.append([InlineKeyboardButton(text="⬅️ К главам", callback_data="hist8:chapters")])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def history_paragraph_nav_kb():
+    return InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="📚 К главам", callback_data="hist8:chapters")]
     ])
