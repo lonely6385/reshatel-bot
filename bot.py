@@ -145,6 +145,7 @@ async def show_algebra(cb: CallbackQuery):
         "power": (["степень", "корень", "модуль"], "📐 <b>Урок: степени, корни и модуль</b>"),
         "progress": (["прогрессия", "геометрическая прогрессия"], "📈 <b>Урок: прогрессии</b>"),
         "quad": (["дискриминант", "корни квадратного уравнения", "виета"], "📐 <b>Урок: квадратные уравнения</b>"),
+        "discriminant": (["дискриминант"], "📘 <b>Дискриминант: формула и применение</b>"),
     }
     keys, title = mapping.get(topic, mapping["quad"])
     await send_long(cb.message, title + "\n\n" + "\n\n".join(ALGEBRA_TERMS[k] for k in keys if k in ALGEBRA_TERMS))
@@ -154,14 +155,20 @@ async def show_algebra(cb: CallbackQuery):
 @dp.callback_query(F.data.startswith("geo:"))
 async def show_geometry(cb: CallbackQuery):
     topic = cb.data.split(":", 1)[1]
-    mapping = {
-        "triangle": (["пифагор", "подобие", "средняя линия", "сумма углов", "синус", "косинус", "тангенс", "теорема косинусов", "теорема синусов"], "📐 <b>Урок: треугольники</b>"),
-        "quad": (["площадь трапеции"], "📐 <b>Урок: четырёхугольники</b>"),
-        "circle": (["площадь круга", "длина окружности", "вписанный угол", "касательная"], "⭕ <b>Урок: окружность</b>"),
-        "area": (["площадь треугольника", "площадь трапеции", "площадь круга", "длина окружности"], "📏 <b>Урок: площади фигур"),
+    # Подробные объяснения хранятся отдельно в geometry_solver.py.
+    from geometry_solver import THEORY
+    topic_map = {
+        "triangle": "triangle",
+        "quad": "quadrilaterals",
+        "circle": "circle",
+        "area": "areas",
+        "angles": "angles",
+        "similarity": "similarity",
+        "grade7": "triangle",
+        "grade8": "pythagoras",
     }
-    keys, title = mapping.get(topic, mapping["triangle"])
-    await send_long(cb.message, title + "\n\n" + "\n\n".join(GEOMETRY_TERMS[k] for k in keys if k in GEOMETRY_TERMS))
+    key = topic_map.get(topic, "triangle")
+    await send_long(cb.message, THEORY[key])
     await cb.answer()
 
 
